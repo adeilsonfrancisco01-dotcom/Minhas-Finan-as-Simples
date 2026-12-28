@@ -616,19 +616,41 @@ input,
 select,
 textarea {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
-  height: 48px;
-  min-height: 48px;
+  height: 52px;
+  min-height: 52px;
   margin-bottom: 10px;
   padding: 12px 14px;
   border: 1px solid var(--borda);
   border-radius: 16px;
-  background: var(--campo);
+  background-color: var(--campo);
   color: var(--texto);
   font-size: 16px;
   font-weight: 400;
   line-height: 1.4;
+}
+
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 16px;
+}
+
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23a6a6aa' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  border-radius: 16px;
 }
 
 input::placeholder,
@@ -640,18 +662,26 @@ textarea::placeholder {
 input:focus,
 select:focus {
   border-color: var(--verde-borda);
-  background: #29292b;
+  background-color: #29292b;
   outline: none;
 }
 
 .linha {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
 }
 
 .linha > * {
   flex: 1 1 0;
   min-width: 0;
+}
+
+.linha > input,
+.linha > select,
+.linha > textarea {
+  margin-bottom: 0;
 }
 
 .botoes,
@@ -832,22 +862,23 @@ select:focus {
 }
 
 .filtros {
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .filtros .linha {
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.055);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .filtros .linha select {
-  border-radius: 999px;
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  border-color: var(--borda);
+  background-color: var(--campo);
 }
 
 #resultado-filtro,
@@ -1235,9 +1266,13 @@ body.light .acoes-periodo button.ativa {
 body.light input,
 body.light select,
 body.light textarea {
-  background: #f2f2f7;
+  background-color: #f2f2f7;
   color: #111111;
   border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+body.light select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
 body.light input::placeholder,
@@ -1248,24 +1283,24 @@ body.light textarea::placeholder {
 body.light input:focus,
 body.light select:focus,
 body.light textarea:focus {
-  background: #ffffff;
+  background-color: #ffffff;
   border-color: #00a86b;
 }
 
 body.light .filtros {
-  background: #f2f2f7;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  background: transparent;
+  border: 0;
 }
 
 body.light .filtros .linha {
-  background: #e9e9ee;
+  background: transparent;
 }
 
 body.light .filtros .linha select {
-  background: #ffffff;
+  background-color: #ffffff;
   color: #111111;
   border: 1px solid rgba(0, 0, 0, 0.04);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 body.light .menu-inferior {
