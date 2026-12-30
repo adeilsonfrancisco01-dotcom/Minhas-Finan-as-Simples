@@ -32,6 +32,30 @@ if (!Number.isFinite(Number(meta.objetivo))) meta.objetivo = 0;
 else meta.objetivo = Number(meta.objetivo);
 if (!Number.isFinite(Number(meta.guardado))) meta.guardado = 0;
 else meta.guardado = Number(meta.guardado);
+if (!Array.isArray(meta.historico)) meta.historico = [];
+else
+  meta.historico = meta.historico
+    .filter(
+      (movimento) =>
+        movimento &&
+        typeof movimento === "object" &&
+        (movimento.tipo === "deposito" || movimento.tipo === "retirada") &&
+        Number.isFinite(Number(movimento.valor)) &&
+        Number(movimento.valor) > 0,
+    )
+    .map((movimento, indice) => ({
+      ...movimento,
+      id: movimento.id || `${movimento.data || "historico"}-${indice}`,
+      valor: Number(movimento.valor),
+      saldoApos: Number.isFinite(Number(movimento.saldoApos))
+        ? Number(movimento.saldoApos)
+        : 0,
+      data: typeof movimento.data === "string" ? movimento.data : "",
+      registradoEm:
+        typeof movimento.registradoEm === "string"
+          ? movimento.registradoEm
+          : "",
+    }));
 let temaEscuro = localStorage.getItem("tema") === "dark";
 let somLigado = localStorage.getItem("som") !== "off";
 let streak = parseInt(localStorage.getItem("streak") || "0", 10);
@@ -77,16 +101,75 @@ const campoBusca = document.getElementById("busca");
 const filtroCategoria = document.getElementById("filtro-categoria");
 const filtroTipo = document.getElementById("filtro-tipo");
 const resultadoFiltro = document.getElementById("resultado-filtro");
+const resumoExtrato = document.getElementById("resumo-extrato");
+const tituloResumoExtrato = document.getElementById("titulo-resumo-extrato");
+const totalResumoExtrato = document.getElementById("total-resumo-extrato");
 const graficoEl = document.getElementById("grafico");
 const semGraficoEl = document.getElementById("sem-grafico");
 const graficoPizzaEl = document.getElementById("grafico-pizza");
 const legendaGraficoMesEl = document.getElementById("legenda-grafico-mes");
 const semGraficoMesEl = document.getElementById("sem-grafico-mes");
+const detalheCategoriaGraficoEl = document.getElementById(
+  "detalhe-categoria-grafico",
+);
+const categoriaSelecionadaGraficoEl = document.getElementById(
+  "nome-categoria-detalhe",
+);
+const corCategoriaDetalheEl = document.getElementById("cor-categoria-detalhe");
+const totalCategoriaDetalheEl = document.getElementById(
+  "total-categoria-detalhe",
+);
+const percentualCategoriaDetalheEl = document.getElementById(
+  "percentual-categoria-detalhe",
+);
+const quantidadeCategoriaDetalheEl = document.getElementById(
+  "quantidade-categoria-detalhe",
+);
+const insightCategoriaDetalheEl = document.getElementById(
+  "insight-categoria-detalhe",
+);
+const comparacaoCategoriaDetalheEl = document.getElementById(
+  "comparacao-categoria-detalhe",
+);
+const mediaCategoriaDetalheEl = document.getElementById(
+  "media-categoria-detalhe",
+);
+const projecaoCategoriaDetalheEl = document.getElementById(
+  "projecao-categoria-detalhe",
+);
+const tituloContextoCategoriaEl = document.getElementById(
+  "titulo-contexto-categoria",
+);
+const entradasContextoCategoriaEl = document.getElementById(
+  "entradas-contexto-categoria",
+);
+const saidasContextoCategoriaEl = document.getElementById(
+  "saidas-contexto-categoria",
+);
+const saldoContextoCategoriaEl = document.getElementById(
+  "saldo-contexto-categoria",
+);
+const listaLancamentosCategoriaEl = document.getElementById(
+  "lista-lancamentos-categoria",
+);
 const btnTema = document.getElementById("btn-tema");
 const streakEl = document.getElementById("streak");
 const btnSom = document.getElementById("btn-som");
 const btnOcultarSaldo = document.getElementById("btn-ocultar-saldo");
+const campoValorCofrinho = document.getElementById("valor-cofrinho");
+const resumoMetaCofrinhoEl = document.getElementById("resumo-meta-cofrinho");
+const detalheMetaCofrinhoEl = document.getElementById(
+  "detalhe-meta-cofrinho",
+);
+const mensagemCofrinhoEl = document.getElementById("mensagem-cofrinho");
+const mensagemEditarMetaEl = document.getElementById("mensagem-editar-meta");
+const listaHistoricoCofrinhoEl = document.getElementById(
+  "lista-historico-cofrinho",
+);
 let saldoOculto = false;
+let categoriaSelecionadaNoGrafico = null;
+let setoresGraficoPizza = [];
+let temporizadorAnimacaoGrafico = null;
 
 function dataLocalHoje() {
   const hoje = new Date();
@@ -189,32 +272,248 @@ function atualizarStreak() {
   streakEl.innerText = `Sequência: ${streak} dia${streak === 1 ? "" : "s"} guardando`;
 }
 
+function parseValorCofrinho(valor) {
+  const entrada = String(valor || "").trim().replace(/\s/g, "");
+  if (!entrada) return NaN;
+  const normalizado = entrada.includes(",")
+    ? entrada.replace(/\./g, "").replace(",", ".")
+    : entrada;
+  const numero = Number(normalizado);
+  return Number.isFinite(numero) ? Math.round(numero * 100) / 100 : NaN;
+}
+
+function mostrarMensagemCofrinho(texto, erro = false) {
+  mensagemCofrinhoEl.innerText = texto;
+  mensagemCofrinhoEl.hidden = !texto;
+  mensagemCofrinhoEl.classList.toggle("erro", erro);
+}
+
+function atualizarSimulacaoCofrinho() {
+  const valorSemanal = parseValorCofrinho(campoValorCofrinho.value);
+  const faltante = Math.max(0, meta.objetivo - meta.guardado);
+  const simulacaoEl = document.getElementById("simulacao-cofrinho");
+  if (faltante === 0) {
+    simulacaoEl.innerText = "Meta atingida. Não há valor restante para simular.";
+    return;
+  }
+  if (!Number.isFinite(valorSemanal) || valorSemanal <= 0) {
+    simulacaoEl.innerText =
+      "Digite um valor no campo para simular depósitos semanais.";
+    return;
+  }
+
+  const semanas = Math.ceil(faltante / valorSemanal);
+  const dataFinal = new Date();
+  dataFinal.setDate(dataFinal.getDate() + semanas * 7);
+  const mesFinal = new Intl.DateTimeFormat("pt-BR", {
+    month: "long",
+    year: "numeric",
+  }).format(dataFinal);
+  const mesFormatado = `${mesFinal[0].toLocaleUpperCase("pt-BR")}${mesFinal.slice(1)}`;
+  simulacaoEl.innerText =
+    `Guardando ${formatarMoeda(valorSemanal)} por semana, você atinge a meta ` +
+    `em ${semanas} ${semanas === 1 ? "semana" : "semanas"}, por volta de ${mesFormatado}.`;
+}
+
+function atualizarDetalheMeta() {
+  const historico = Array.isArray(meta.historico) ? meta.historico : [];
+  const mesAtual = dataLocalHoje().slice(0, 7);
+  const depositos = historico.filter(
+    (movimento) => movimento.tipo === "deposito",
+  );
+  const depositosDoMes = depositos.filter(
+    (movimento) => movimento.data.slice(0, 7) === mesAtual,
+  );
+  const totalDoMes = depositosDoMes.reduce(
+    (total, movimento) => total + movimento.valor,
+    0,
+  );
+  document.getElementById("total-mes-cofrinho").innerText =
+    formatarMoeda(totalDoMes);
+  document.getElementById("quantidade-depositos-cofrinho").innerText =
+    String(depositos.length);
+  document.getElementById("media-deposito-cofrinho").innerText =
+    depositos.length
+      ? formatarMoeda(
+          depositos.reduce((total, movimento) => total + movimento.valor, 0) /
+            depositos.length,
+        )
+      : formatarMoeda(0);
+  atualizarSimulacaoCofrinho();
+
+  listaHistoricoCofrinhoEl.innerHTML = "";
+  const movimentosOrdenados = [...historico].sort(
+    (a, b) =>
+      String(b.registradoEm || b.data).localeCompare(
+        String(a.registradoEm || a.data),
+      ) || String(b.id).localeCompare(String(a.id)),
+  );
+  document.getElementById("sem-historico-cofrinho").hidden =
+    movimentosOrdenados.length > 0;
+  movimentosOrdenados.forEach((movimento) => {
+    const item = document.createElement("li");
+    const informacoes = document.createElement("div");
+    informacoes.className = "info-historico-cofrinho";
+    const tipo = document.createElement("strong");
+    tipo.innerText =
+      movimento.tipo === "retirada" ? "Retirado" : "Guardado";
+    const data = document.createElement("span");
+    data.innerText = dataComDiaDaSemana(movimento.data);
+    const valores = document.createElement("div");
+    valores.className = "valores-historico-cofrinho";
+    const valor = document.createElement("strong");
+    valor.className =
+      movimento.tipo === "retirada" ? "valor-retirada-cofrinho" : "";
+    valor.innerText =
+      `${movimento.tipo === "retirada" ? "− " : "+ "}${formatarMoeda(movimento.valor)}`;
+    const saldoApos = document.createElement("span");
+    saldoApos.innerText = `Saldo ${formatarMoeda(movimento.saldoApos)}`;
+    informacoes.appendChild(tipo);
+    informacoes.appendChild(data);
+    valores.appendChild(valor);
+    valores.appendChild(saldoApos);
+    item.appendChild(informacoes);
+    item.appendChild(valores);
+    listaHistoricoCofrinhoEl.appendChild(item);
+  });
+}
+
 function atualizarCofrinho() {
+  const objetivo = Number(meta.objetivo);
+  const guardado = Number(meta.guardado);
+  const temMeta = Number.isFinite(objetivo) && objetivo > 0;
+  const formCriarMetaEl = document.getElementById("form-criar-meta");
+  const acoesCofrinhoEl = document.getElementById("acoes-cofrinho");
+  const metaStatusEl = document.getElementById("meta-status");
   const nomeEl = document.getElementById("meta-nome");
   const textoEl = document.getElementById("meta-texto");
+  const faltaEl = document.getElementById("meta-falta");
   const barraEl = document.getElementById("barra-meta");
-  if (!meta.objetivo) {
-    nomeEl.innerText = "Nenhuma meta ainda. Crie uma!";
-    textoEl.innerText = "R$ 0 de R$ 0";
+  const barraFundoEl = barraEl.parentElement;
+
+  formCriarMetaEl.hidden = temMeta;
+  resumoMetaCofrinhoEl.hidden = !temMeta;
+  acoesCofrinhoEl.hidden = !temMeta;
+  if (!temMeta) {
+    detalheMetaCofrinhoEl.hidden = true;
+    resumoMetaCofrinhoEl.setAttribute("aria-expanded", "false");
     barraEl.style.width = "0%";
     return;
   }
-  let pct = Math.min(100, Math.round((meta.guardado / meta.objetivo) * 100));
-  nomeEl.innerText = meta.nome;
-  textoEl.innerText = `${formatarMoeda(meta.guardado)} de ${formatarMoeda(meta.objetivo)} - ${pct}%`;
-  barraEl.style.width = pct + "%";
-  if (pct >= 100) textoEl.innerText += " - META BATIDA!";
+
+  const percentual = Math.min(100, Math.round((guardado / objetivo) * 100));
+  const restante = Math.max(0, objetivo - guardado);
+  nomeEl.innerText = meta.nome || "Minha meta";
+  textoEl.innerText =
+    `${formatarMoeda(guardado)} de ${formatarMoeda(objetivo)} · ${percentual}%`;
+  faltaEl.innerText = `Faltam ${formatarMoeda(restante)}`;
+  barraEl.style.width = `${percentual}%`;
+  barraEl.style.setProperty("--progresso-meta", `${percentual}%`);
+  barraFundoEl.setAttribute("aria-valuemin", "0");
+  barraFundoEl.setAttribute("aria-valuemax", "100");
+  barraFundoEl.setAttribute("aria-valuenow", String(percentual));
+  barraFundoEl.setAttribute(
+    "aria-valuetext",
+    `${percentual}% da meta concluída`,
+  );
+  metaStatusEl.hidden = guardado < objetivo;
+  resumoMetaCofrinhoEl.setAttribute(
+    "aria-label",
+    `Abrir detalhes da meta ${meta.nome || "Minha meta"}`,
+  );
+  const valorDigitado = parseValorCofrinho(campoValorCofrinho.value);
+  document.getElementById("texto-btn-guardar").innerText =
+    Number.isFinite(valorDigitado) && valorDigitado > 0
+      ? `Guardar ${formatarMoeda(valorDigitado)}`
+      : "Guardar";
+  if (!detalheMetaCofrinhoEl.hidden) atualizarDetalheMeta();
+}
+
+function registrarDiaGuardado() {
+  const hoje = new Date().toDateString();
+  const ontem = new Date(Date.now() - 86400000).toDateString();
+  if (ultimaDataGuardou === hoje) return;
+  streak = ultimaDataGuardou === ontem ? streak + 1 : 1;
+  ultimaDataGuardou = hoje;
+  localStorage.setItem("streak", String(streak));
+  localStorage.setItem("ultima-data-guardou", hoje);
+  atualizarStreak();
+}
+
+function movimentarCofrinho(tipo, valor) {
+  const diferenca = tipo === "deposito" ? valor : -valor;
+  meta.guardado = Math.round((meta.guardado + diferenca) * 100) / 100;
+  meta.historico.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    tipo,
+    valor,
+    data: dataLocalHoje(),
+    registradoEm: new Date().toISOString(),
+    saldoApos: meta.guardado,
+  });
+  salvarMeta();
+  atualizarCofrinho();
+}
+
+function guardarNoCofrinho() {
+  const valor = parseValorCofrinho(campoValorCofrinho.value);
+  if (!meta.objetivo) {
+    mostrarMensagemCofrinho("Crie uma meta antes de guardar.", true);
+    return;
+  }
+  if (!Number.isFinite(valor) || valor <= 0) {
+    mostrarMensagemCofrinho("Digite um valor maior que zero.", true);
+    return;
+  }
+
+  movimentarCofrinho("deposito", valor);
+  registrarDiaGuardado();
+  mostrarMensagemCofrinho(`${formatarMoeda(valor)} guardados com sucesso.`);
+  campoValorCofrinho.value = "";
+  document.getElementById("texto-btn-guardar").innerText = "Guardar";
+  atualizarSimulacaoCofrinho();
+  tocarMoeda();
+}
+
+function retirarDoCofrinho() {
+  const valor = parseValorCofrinho(campoValorCofrinho.value);
+  if (!Number.isFinite(valor) || valor <= 0) {
+    mostrarMensagemCofrinho("Digite um valor maior que zero.", true);
+    return;
+  }
+  if (valor > meta.guardado) {
+    mostrarMensagemCofrinho(
+      "O valor da retirada não pode ser maior que o saldo guardado.",
+      true,
+    );
+    return;
+  }
+  if (!confirm(`Retirar ${formatarMoeda(valor)} do cofrinho?`)) return;
+
+  movimentarCofrinho("retirada", valor);
+  mostrarMensagemCofrinho(`${formatarMoeda(valor)} retirados do cofrinho.`);
+  campoValorCofrinho.value = "";
+  document.getElementById("texto-btn-guardar").innerText = "Guardar";
+  atualizarSimulacaoCofrinho();
 }
 
 document.getElementById("btn-criar-meta").addEventListener("click", () => {
-  let nome = document.getElementById("nome-meta").value.trim();
-  let objetivo = Number(document.getElementById("valor-meta").value);
+  const nome = document.getElementById("nome-meta").value.trim();
+  const objetivo = Number(document.getElementById("valor-meta").value);
   if (!nome || !Number.isFinite(objetivo) || objetivo <= 0) {
     tocarErro();
     alert("Preencha o nome e um valor da meta maior que zero!");
     return;
   }
-  meta = { nome, objetivo, guardado: 0 };
+  meta = {
+    ...meta,
+    nome,
+    objetivo,
+    guardado: Number.isFinite(Number(meta.guardado))
+      ? Number(meta.guardado)
+      : 0,
+    historico: Array.isArray(meta.historico) ? meta.historico : [],
+  };
   salvarMeta();
   atualizarCofrinho();
   tocarMoeda();
@@ -222,28 +521,106 @@ document.getElementById("btn-criar-meta").addEventListener("click", () => {
   document.getElementById("valor-meta").value = "";
 });
 
-document.getElementById("btn-guardar").addEventListener("click", () => {
-  if (!meta.objetivo) {
-    tocarErro();
-    alert("Crie uma meta primeiro!");
+document.getElementById("btn-guardar").addEventListener("click", guardarNoCofrinho);
+document.getElementById("btn-retirar").addEventListener("click", retirarDoCofrinho);
+campoValorCofrinho.addEventListener("input", () => {
+  mostrarMensagemCofrinho("");
+  const valor = parseValorCofrinho(campoValorCofrinho.value);
+  document.getElementById("texto-btn-guardar").innerText =
+    Number.isFinite(valor) && valor > 0
+      ? `Guardar ${formatarMoeda(valor)}`
+      : "Guardar";
+  atualizarSimulacaoCofrinho();
+});
+document.querySelectorAll("[data-valor-cofrinho]").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    campoValorCofrinho.value = botao.dataset.valorCofrinho;
+    campoValorCofrinho.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+});
+
+function fecharDetalheMeta() {
+  detalheMetaCofrinhoEl.hidden = true;
+  resumoMetaCofrinhoEl.setAttribute("aria-expanded", "false");
+  document.getElementById("acoes-meta-detalhe").hidden = false;
+  document.getElementById("form-editar-meta").hidden = true;
+  mensagemEditarMetaEl.hidden = true;
+}
+
+function alternarDetalheMeta() {
+  if (!meta.objetivo) return;
+  if (!detalheMetaCofrinhoEl.hidden) {
+    fecharDetalheMeta();
     return;
   }
-  let hoje = new Date().toDateString();
-  let ontem = new Date(Date.now() - 86400000).toDateString();
-  if (ultimaDataGuardou !== hoje) {
-    if (ultimaDataGuardou === ontem) streak++;
-    else streak = 1;
-    ultimaDataGuardou = hoje;
-    localStorage.setItem("streak", streak);
-    localStorage.setItem("ultima-data-guardou", hoje);
+  atualizarDetalheMeta();
+  detalheMetaCofrinhoEl.hidden = false;
+  resumoMetaCofrinhoEl.setAttribute("aria-expanded", "true");
+  requestAnimationFrame(() =>
+    detalheMetaCofrinhoEl.scrollIntoView({
+      behavior: movimentoReduzido.matches ? "auto" : "smooth",
+      block: "nearest",
+    }),
+  );
+}
+
+resumoMetaCofrinhoEl.addEventListener("click", alternarDetalheMeta);
+resumoMetaCofrinhoEl.addEventListener("keydown", (evento) => {
+  if (evento.key === "Enter" || evento.key === " ") {
+    evento.preventDefault();
+    alternarDetalheMeta();
   }
-  meta.guardado += 50;
+});
+document
+  .getElementById("btn-fechar-detalhe-meta")
+  .addEventListener("click", fecharDetalheMeta);
+document.getElementById("btn-editar-meta").addEventListener("click", () => {
+  document.getElementById("editar-nome-meta").value = meta.nome;
+  document.getElementById("editar-valor-meta").value = String(meta.objetivo);
+  mensagemEditarMetaEl.hidden = true;
+  document.getElementById("acoes-meta-detalhe").hidden = true;
+  document.getElementById("form-editar-meta").hidden = false;
+});
+document
+  .getElementById("btn-cancelar-editar-meta")
+  .addEventListener("click", () => {
+    document.getElementById("form-editar-meta").hidden = true;
+    document.getElementById("acoes-meta-detalhe").hidden = false;
+    mensagemEditarMetaEl.hidden = true;
+  });
+document
+  .getElementById("btn-salvar-editar-meta")
+  .addEventListener("click", () => {
+    const nome = document.getElementById("editar-nome-meta").value.trim();
+    const objetivo = Number(
+      document.getElementById("editar-valor-meta").value,
+    );
+    if (!nome || !Number.isFinite(objetivo) || objetivo <= 0) {
+      mensagemEditarMetaEl.innerText =
+        "Informe um nome e um objetivo maior que zero.";
+      mensagemEditarMetaEl.classList.add("erro");
+      mensagemEditarMetaEl.hidden = false;
+      return;
+    }
+    meta.nome = nome;
+    meta.objetivo = objetivo;
+    salvarMeta();
+    document.getElementById("form-editar-meta").hidden = true;
+    document.getElementById("acoes-meta-detalhe").hidden = false;
+    mensagemEditarMetaEl.hidden = true;
+    atualizarCofrinho();
+  });
+document.getElementById("btn-excluir-meta").addEventListener("click", () => {
+  const confirmar = confirm(
+    `Excluir a meta "${meta.nome}" e apagar o saldo guardado e o histórico?`,
+  );
+  if (!confirmar) return;
+  meta = { nome: "", objetivo: 0, guardado: 0, historico: [] };
   salvarMeta();
+  campoValorCofrinho.value = "";
+  mostrarMensagemCofrinho("");
+  fecharDetalheMeta();
   atualizarCofrinho();
-  atualizarStreak();
-  tocarMoeda();
-  if (meta.guardado >= meta.objetivo)
-    setTimeout(() => alert("META BATIDA! Você conseguiu!"), 300);
 });
 
 function atualizarRanking() {
@@ -395,20 +772,32 @@ function nomeMesPorChave(chave) {
 function atualizarSeletorMes() {
   const nomeEl = document.getElementById("nome-mes-selecionado");
   const nomeGraficoEl = document.getElementById("nome-mes-grafico");
+  const nomeExtratoEl = document.getElementById("nome-mes-extrato");
   const btnAnterior = document.getElementById("btn-mes-anterior");
   const btnProximo = document.getElementById("btn-proximo-mes");
+  const btnAnteriorExtrato = document.getElementById(
+    "btn-mes-anterior-extrato",
+  );
+  const btnProximoExtrato = document.getElementById(
+    "btn-proximo-mes-extrato",
+  );
   const btnTodos = document.getElementById("btn-todos-meses");
   const btnAtual = document.getElementById("btn-mes-atual");
   if (mostrarTodosOsMeses) {
     nomeEl.innerText = "Todos os meses";
     if (nomeGraficoEl) nomeGraficoEl.innerText = "Todos os meses";
+    if (nomeExtratoEl) nomeExtratoEl.innerText = "Todos os meses";
   } else {
     nomeEl.innerText = nomeMesPorChave(mesSelecionado);
     if (nomeGraficoEl)
       nomeGraficoEl.innerText = nomeMesPorChave(mesSelecionado);
+    if (nomeExtratoEl)
+      nomeExtratoEl.innerText = nomeMesPorChave(mesSelecionado);
   }
   btnAnterior.disabled = mostrarTodosOsMeses;
   btnProximo.disabled = mostrarTodosOsMeses;
+  if (btnAnteriorExtrato) btnAnteriorExtrato.disabled = mostrarTodosOsMeses;
+  if (btnProximoExtrato) btnProximoExtrato.disabled = mostrarTodosOsMeses;
   btnTodos.classList.toggle("ativa", mostrarTodosOsMeses);
   btnAtual.classList.toggle("ativa", !mostrarTodosOsMeses);
 }
@@ -418,6 +807,7 @@ function mudarMes(delta) {
   const [ano, mes] = mesSelecionado.split("-").map(Number);
   const novaData = new Date(ano, mes - 1 + delta, 1);
   mesSelecionado = `${novaData.getFullYear()}-${String(novaData.getMonth() + 1).padStart(2, "0")}`;
+  fecharDetalheCategoriaGrafico();
   atualizarTela();
 }
 
@@ -425,11 +815,13 @@ function mostrarMesAtual() {
   const agora = new Date();
   mesSelecionado = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
   mostrarTodosOsMeses = false;
+  fecharDetalheCategoriaGrafico();
   atualizarTela();
 }
 
 function mostrarTodosMeses() {
   mostrarTodosOsMeses = true;
+  fecharDetalheCategoriaGrafico();
   atualizarTela();
 }
 
@@ -535,39 +927,100 @@ function tituloDataExtrato(data) {
     return `Ontem - ${dataFormatada}`;
   return ano === hoje.getFullYear() ? dataFormatada : `${dataFormatada}/${ano}`;
 }
-function atualizarGrafico() {
-  let porCategoria = {},
-    total = 0;
-  getTransacoesDoPeriodo().forEach((t) => {
-    if (t.tipo === "saida" && Number.isFinite(t.valor) && t.valor > 0) {
-      const categoria = t.categoria || "Outros";
-      porCategoria[categoria] = (porCategoria[categoria] || 0) + t.valor;
-      total += t.valor;
+function tituloCompletoDataExtrato(data) {
+  if (!data) return "Data não informada";
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const dataLancamento = new Date(ano, mes - 1, dia);
+  const diaSemana = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+  }).format(dataLancamento);
+  const dataCompleta = new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(dataLancamento);
+  return `${diaSemana[0].toLocaleUpperCase("pt-BR")}${diaSemana.slice(1)}, ${dataCompleta}`;
+}
+function getTotaisSaidaPorCategoria(transacoes = getTransacoesDoPeriodo()) {
+  const totais = new Map();
+  transacoes.forEach((transacao) => {
+    if (
+      transacao.tipo === "saida" &&
+      Number.isFinite(transacao.valor) &&
+      transacao.valor > 0
+    ) {
+      const categoria = transacao.categoria || "Outros";
+      totais.set(categoria, (totais.get(categoria) || 0) + transacao.valor);
     }
   });
+  return totais;
+}
+
+function ativarCliquePorTeclado(elemento, acao) {
+  elemento.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      acao();
+    }
+  });
+}
+
+function atualizarDestaqueCategoriaGrafico() {
+  document
+    .querySelectorAll("[data-categoria-grafico]")
+    .forEach((elemento) => {
+      const selecionado =
+        elemento.dataset.categoriaGrafico === categoriaSelecionadaNoGrafico;
+      elemento.classList.toggle("selecionada", selecionado);
+      elemento.classList.toggle(
+        "outra-categoria",
+        Boolean(categoriaSelecionadaNoGrafico) && !selecionado,
+      );
+      elemento.setAttribute("aria-pressed", String(selecionado));
+    });
+  desenharGraficoPizza();
+}
+
+function atualizarGrafico() {
+  const totais = getTotaisSaidaPorCategoria();
+  const total = [...totais.values()].reduce((soma, valor) => soma + valor, 0);
   graficoEl.innerHTML = "";
   if (total === 0) {
     semGraficoEl.style.display = "block";
     return;
   }
   semGraficoEl.style.display = "none";
-  Object.entries(porCategoria)
+  [...totais.entries()]
     .sort((a, b) => b[1] - a[1])
-    .forEach(([cat, val]) => {
-      let pct = Math.round((val / total) * 100);
+    .forEach(([categoria, valor]) => {
+      const percentual = Math.round((valor / total) * 100);
       const linha = document.createElement("div");
       linha.className = "barra-linha";
+      linha.dataset.categoriaGrafico = categoria;
+      linha.setAttribute("role", "button");
+      linha.setAttribute("tabindex", "0");
+      linha.setAttribute(
+        "aria-label",
+        `${categoria}, ${formatarMoeda(valor)}, ${percentual}% das saídas`,
+      );
+      linha.addEventListener("click", () =>
+        selecionarCategoriaGrafico(categoria),
+      );
+      ativarCliquePorTeclado(linha, () =>
+        selecionarCategoriaGrafico(categoria),
+      );
+
       const topo = document.createElement("div");
       topo.className = "barra-topo";
       const nomeCategoria = document.createElement("span");
-      nomeCategoria.innerText = cat;
+      nomeCategoria.innerText = categoria;
       const resumo = document.createElement("strong");
-      resumo.innerText = `${formatarMoeda(val)} • ${pct}%`;
+      resumo.innerText = `${formatarMoeda(valor)} • ${percentual}%`;
       const fundo = document.createElement("div");
       fundo.className = "barra-fundo";
       const preenchimento = document.createElement("div");
       preenchimento.className = "barra-preenchimento";
-      preenchimento.style.width = `${pct}%`;
+      preenchimento.style.width = `${percentual}%`;
       topo.appendChild(nomeCategoria);
       topo.appendChild(resumo);
       fundo.appendChild(preenchimento);
@@ -575,49 +1028,88 @@ function atualizarGrafico() {
       linha.appendChild(fundo);
       graficoEl.appendChild(linha);
     });
+  atualizarDestaqueCategoriaGrafico();
 }
-function atualizarGraficoPizza() {
-  const porCategoria = {};
-  getTransacoesDoPeriodo().forEach((t) => {
-    if (t.tipo === "saida" && Number.isFinite(t.valor) && t.valor > 0) {
-      const categoria = t.categoria || "Outros";
-      porCategoria[categoria] = (porCategoria[categoria] || 0) + t.valor;
+
+function desenharGraficoPizza() {
+  const contexto = graficoPizzaEl.getContext("2d");
+  const largura = graficoPizzaEl.clientWidth;
+  const altura = graficoPizzaEl.clientHeight;
+  if (largura <= 0 || altura <= 0) return;
+
+  const escala = window.devicePixelRatio || 1;
+  graficoPizzaEl.width = Math.round(largura * escala);
+  graficoPizzaEl.height = Math.round(altura * escala);
+  contexto.setTransform(escala, 0, 0, escala, 0, 0);
+  const centroX = largura / 2;
+  const centroY = altura / 2;
+  const raio = Math.max(0, Math.min(largura, altura) / 2 - 4);
+
+  setoresGraficoPizza.forEach((setor) => {
+    const selecionado =
+      setor.categoria === categoriaSelecionadaNoGrafico;
+    contexto.beginPath();
+    contexto.moveTo(centroX, centroY);
+    contexto.arc(centroX, centroY, raio, setor.inicio, setor.fim);
+    contexto.closePath();
+    contexto.globalAlpha =
+      !categoriaSelecionadaNoGrafico || selecionado ? 1 : 0.3;
+    contexto.fillStyle = setor.cor;
+    contexto.fill();
+    if (selecionado) {
+      contexto.globalAlpha = 1;
+      contexto.lineWidth = 2;
+      contexto.strokeStyle = temaEscuro ? "#ffffff" : "#111111";
+      contexto.stroke();
     }
   });
-  const categorias = Object.entries(porCategoria).sort((a, b) => b[1] - a[1]);
+  contexto.globalAlpha = 1;
+}
+
+function atualizarGraficoPizza() {
+  const totais = getTotaisSaidaPorCategoria();
+  const categorias = [...totais.entries()].sort((a, b) => b[1] - a[1]);
   const total = categorias.reduce((soma, [, valor]) => soma + valor, 0);
   const contexto = graficoPizzaEl.getContext("2d");
   legendaGraficoMesEl.innerHTML = "";
+  setoresGraficoPizza = [];
   if (!total) {
     contexto.clearRect(0, 0, graficoPizzaEl.width, graficoPizzaEl.height);
     graficoPizzaEl.hidden = true;
     semGraficoMesEl.style.display = "block";
     return;
   }
+
   semGraficoMesEl.style.display = "none";
   graficoPizzaEl.hidden = false;
-  const largura = graficoPizzaEl.clientWidth;
-  const altura = graficoPizzaEl.clientHeight;
-  if (largura <= 0 || altura <= 0) return;
-  const escala = window.devicePixelRatio || 1;
-  graficoPizzaEl.width = Math.round(largura * escala);
-  graficoPizzaEl.height = Math.round(altura * escala);
-  contexto.scale(escala, escala);
-  const centroX = largura / 2;
-  const centroY = altura / 2;
-  const raio = Math.max(0, Math.min(largura, altura) / 2 - 4);
   let angulo = -Math.PI / 2;
   categorias.forEach(([categoria, valor]) => {
-    const fatia = (valor / total) * Math.PI * 2;
+    const fim = angulo + (valor / total) * Math.PI * 2;
     const cor = CORES[categoria] || "#34495e";
-    contexto.beginPath();
-    contexto.moveTo(centroX, centroY);
-    contexto.arc(centroX, centroY, raio, angulo, angulo + fatia);
-    contexto.closePath();
-    contexto.fillStyle = cor;
-    contexto.fill();
+    setoresGraficoPizza.push({
+      categoria,
+      cor,
+      inicio: angulo,
+      fim,
+      valor,
+    });
 
     const item = document.createElement("li");
+    item.className = "categoria-legenda-grafico";
+    item.dataset.categoriaGrafico = categoria;
+    item.setAttribute("role", "button");
+    item.setAttribute("tabindex", "0");
+    item.setAttribute(
+      "aria-label",
+      `${categoria}, ${formatarMoeda(valor)}, ${Math.round((valor / total) * 100)}% das saídas`,
+    );
+    item.addEventListener("click", () =>
+      selecionarCategoriaGrafico(categoria),
+    );
+    ativarCliquePorTeclado(item, () =>
+      selecionarCategoriaGrafico(categoria),
+    );
+
     const marcador = document.createElement("span");
     marcador.className = "legenda-cor";
     marcador.style.backgroundColor = cor;
@@ -626,12 +1118,225 @@ function atualizarGraficoPizza() {
     item.appendChild(marcador);
     item.appendChild(texto);
     legendaGraficoMesEl.appendChild(item);
-    angulo += fatia;
+    angulo = fim;
   });
+
   graficoPizzaEl.setAttribute(
     "aria-label",
-    `Gastos deste mês: ${categorias.map(([categoria, valor]) => `${categoria}, ${formatarMoeda(valor)}`).join("; ")}`,
+    `Gráfico interativo de gastos por categoria: ${categorias.map(([categoria, valor]) => `${categoria}, ${formatarMoeda(valor)}`).join("; ")}`,
   );
+  atualizarDestaqueCategoriaGrafico();
+}
+
+function chaveMesAnterior(chave) {
+  const [ano, mes] = chave.split("-").map(Number);
+  const data = new Date(ano, mes - 2, 1);
+  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function dataComDiaDaSemana(data) {
+  if (!data) return "Data não informada";
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const dataLancamento = new Date(ano, mes - 1, dia);
+  const diaSemana = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+  }).format(dataLancamento);
+  return `${diaSemana[0].toLocaleUpperCase("pt-BR")}${diaSemana.slice(1)}, ${formatarData(data)}`;
+}
+
+function gerarInsightCategoria(categoria, percentual) {
+  if (percentual >= 70)
+    return `${categoria} concentra a maior parte das saídas do período (${percentual}%).`;
+  if (percentual >= 45)
+    return `${categoria} concentra quase metade das saídas do período.`;
+  if (percentual >= 25)
+    return `${categoria} tem peso importante e representa ${percentual}% das saídas.`;
+  if (percentual >= 10)
+    return `${categoria} representa ${percentual}% das saídas do período.`;
+  return `${categoria} responde por uma parcela pequena: ${percentual}% das saídas.`;
+}
+
+function atualizarDetalheCategoriaGrafico(categoria) {
+  const transacoesPeriodo = getTransacoesDoPeriodo();
+  const saidasPeriodo = transacoesPeriodo.filter(
+    (transacao) =>
+      transacao.tipo === "saida" &&
+      Number.isFinite(transacao.valor) &&
+      transacao.valor > 0,
+  );
+  const transacoesCategoria = transacoesPeriodo
+    .map((transacao, indiceOriginal) => ({ ...transacao, indiceOriginal }))
+    .filter(
+      (transacao) =>
+        transacao.tipo === "saida" &&
+        (transacao.categoria || "Outros") === categoria &&
+        Number.isFinite(transacao.valor) &&
+        transacao.valor > 0,
+    )
+    .sort(
+      (a, b) =>
+        (b.data || "").localeCompare(a.data || "") ||
+        b.indiceOriginal - a.indiceOriginal,
+    );
+  const totalCategoria = transacoesCategoria.reduce(
+    (total, transacao) => total + transacao.valor,
+    0,
+  );
+  const totalSaidas = saidasPeriodo.reduce(
+    (total, transacao) => total + transacao.valor,
+    0,
+  );
+  const percentual =
+    totalSaidas > 0 ? Math.round((totalCategoria / totalSaidas) * 100) : 0;
+  const cor = CORES[categoria] || "#34495e";
+
+  categoriaSelecionadaGraficoEl.innerText = categoria;
+  corCategoriaDetalheEl.style.backgroundColor = cor;
+  totalCategoriaDetalheEl.innerText = formatarMoeda(totalCategoria);
+  percentualCategoriaDetalheEl.innerText = `${percentual}% das saídas`;
+  quantidadeCategoriaDetalheEl.innerText =
+    `${transacoesCategoria.length} ` +
+    (transacoesCategoria.length === 1 ? "lançamento" : "lançamentos");
+  insightCategoriaDetalheEl.innerText = gerarInsightCategoria(
+    categoria,
+    percentual,
+  );
+
+  comparacaoCategoriaDetalheEl.className = "";
+  if (mostrarTodosOsMeses) {
+    comparacaoCategoriaDetalheEl.innerText =
+      "Selecione um mês para comparar com o mês anterior.";
+  } else {
+    const mesAnterior = chaveMesAnterior(mesSelecionado);
+    const gastosAnteriores =
+      getTotaisSaidaPorCategoria(
+        transacoes.filter(
+          (transacao) => chaveMesDaData(transacao.data) === mesAnterior,
+        ),
+      ).get(categoria) || 0;
+    if (gastosAnteriores === 0) {
+      comparacaoCategoriaDetalheEl.innerText =
+        "Sem gasto nesta categoria no mês anterior";
+    } else if (totalCategoria === gastosAnteriores) {
+      comparacaoCategoriaDetalheEl.innerText =
+        "Sem variação em relação ao mês anterior.";
+    } else {
+      const diferenca = Math.abs(totalCategoria - gastosAnteriores);
+      const variacao = Math.round((diferenca / gastosAnteriores) * 100);
+      const aumentou = totalCategoria > gastosAnteriores;
+      comparacaoCategoriaDetalheEl.classList.add(
+        aumentou ? "comparacao-mais" : "comparacao-menos",
+      );
+      comparacaoCategoriaDetalheEl.innerText =
+        `${formatarMoeda(diferenca)} a ${aumentou ? "mais" : "menos"} que no mês anterior (${variacao}%)`;
+    }
+  }
+
+  const [ano, mes] = mesSelecionado.split("-").map(Number);
+  const diasNoMes = new Date(ano, mes, 0).getDate();
+  const agora = new Date();
+  const chaveMesAtual = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
+  const mesEmAndamento = !mostrarTodosOsMeses && mesSelecionado === chaveMesAtual;
+  let diasConsiderados = mesEmAndamento
+    ? Math.max(1, Math.min(agora.getDate(), diasNoMes))
+    : diasNoMes;
+  if (mostrarTodosOsMeses) {
+    const datas = transacoesCategoria
+      .map((transacao) => transacao.data)
+      .filter((data) => /^\d{4}-\d{2}-\d{2}$/.test(data))
+      .sort();
+    if (datas.length) {
+      const inicio = new Date(`${datas[0]}T00:00:00`);
+      const fim = new Date(`${datas[datas.length - 1]}T00:00:00`);
+      diasConsiderados =
+        Math.max(1, Math.round((fim - inicio) / 86400000) + 1);
+    }
+  }
+  mediaCategoriaDetalheEl.innerText =
+    `${mostrarTodosOsMeses ? "Média diária do período" : "Média por dia"}: ` +
+    formatarMoeda(totalCategoria / diasConsiderados);
+  const mostrarProjecao =
+    mesEmAndamento && agora.getDate() < diasNoMes;
+  projecaoCategoriaDetalheEl.hidden = !mostrarProjecao;
+  projecaoCategoriaDetalheEl.innerText = mostrarProjecao
+    ? `Projeção de fechamento: ${formatarMoeda((totalCategoria / diasConsiderados) * diasNoMes)}`
+    : "";
+
+  let entradas = 0;
+  let saidas = 0;
+  transacoesPeriodo.forEach((transacao) => {
+    if (transacao.tipo === "entrada") entradas += transacao.valor;
+    else saidas += transacao.valor;
+  });
+  tituloContextoCategoriaEl.innerText = mostrarTodosOsMeses
+    ? "Contexto do período"
+    : `Entradas x saídas em ${nomeMesPorChave(mesSelecionado).split(" de ")[0]}`;
+  entradasContextoCategoriaEl.innerText = `Entradas ${formatarMoeda(entradas)}`;
+  saidasContextoCategoriaEl.innerText = `Saídas ${formatarMoeda(saidas)}`;
+  saldoContextoCategoriaEl.innerText =
+    `Saldo ${formatarMoeda(entradas - saidas)}`;
+
+  listaLancamentosCategoriaEl.innerHTML = "";
+  transacoesCategoria.forEach((transacao) => {
+    const item = document.createElement("li");
+    const informacoes = document.createElement("div");
+    informacoes.className = "info-lancamento-categoria";
+    const descricao = document.createElement("strong");
+    descricao.innerText = transacao.descricao || "Sem descrição";
+    const detalhes = document.createElement("span");
+    detalhes.innerText =
+      `${dataComDiaDaSemana(transacao.data)} · ${categoria} · ` +
+      `${transacao.formaPagamento || "Forma não informada"}`;
+    const valor = document.createElement("strong");
+    valor.className = "valor-lancamento-categoria";
+    valor.innerText = formatarMoeda(transacao.valor);
+    informacoes.appendChild(descricao);
+    informacoes.appendChild(detalhes);
+    item.appendChild(informacoes);
+    item.appendChild(valor);
+    listaLancamentosCategoriaEl.appendChild(item);
+  });
+
+  detalheCategoriaGraficoEl.hidden = false;
+}
+
+function selecionarCategoriaGrafico(categoria) {
+  if (categoriaSelecionadaNoGrafico === categoria) {
+    fecharDetalheCategoriaGrafico();
+    return;
+  }
+  categoriaSelecionadaNoGrafico = categoria;
+  atualizarDetalheCategoriaGrafico(categoria);
+  atualizarDestaqueCategoriaGrafico();
+  requestAnimationFrame(() =>
+    detalheCategoriaGraficoEl.scrollIntoView({
+      behavior: movimentoReduzido.matches ? "auto" : "smooth",
+      block: "nearest",
+    }),
+  );
+}
+
+function fecharDetalheCategoriaGrafico() {
+  categoriaSelecionadaNoGrafico = null;
+  detalheCategoriaGraficoEl.hidden = true;
+  atualizarDestaqueCategoriaGrafico();
+}
+
+function selecionarFatiaGrafico(evento) {
+  if (!setoresGraficoPizza.length) return;
+  const retangulo = graficoPizzaEl.getBoundingClientRect();
+  const x = evento.clientX - retangulo.left;
+  const y = evento.clientY - retangulo.top;
+  const centroX = retangulo.width / 2;
+  const centroY = retangulo.height / 2;
+  const raio = Math.min(retangulo.width, retangulo.height) / 2 - 4;
+  if (Math.hypot(x - centroX, y - centroY) > raio) return;
+  let angulo = Math.atan2(y - centroY, x - centroX);
+  if (angulo < -Math.PI / 2) angulo += Math.PI * 2;
+  const setor = setoresGraficoPizza.find(
+    (item) => angulo >= item.inicio && angulo < item.fim,
+  );
+  if (setor) selecionarCategoriaGrafico(setor.categoria);
 }
 function atualizarTela() {
   lista.innerHTML = "";
@@ -649,8 +1354,36 @@ function atualizarTela() {
   });
   const saldosAposLancamento = getSaldosAposLancamento();
   let filtradas = getFiltradas(saldosAposLancamento);
-  const totalNoPeriodo = getTransacoesDoPeriodo().length;
-  if (totalNoPeriodo === 0) {
+  const transacoesDoPeriodo = getTransacoesDoPeriodo();
+  const totalNoPeriodo = transacoesDoPeriodo.length;
+  const tipoFiltrado = filtroTipo.value;
+  const transacoesDoTipo =
+    tipoFiltrado === "todos"
+      ? []
+      : transacoesDoPeriodo.filter(
+          (transacao) => transacao.tipo === tipoFiltrado,
+        );
+  const totalDoTipo = transacoesDoTipo.reduce(
+    (total, transacao) => total + transacao.valor,
+    0,
+  );
+
+  resumoExtrato.hidden = tipoFiltrado === "todos";
+  if (tipoFiltrado !== "todos") {
+    const nomeTipo = tipoFiltrado === "entrada" ? "Entradas" : "Saídas";
+    const nomeSingular = tipoFiltrado === "entrada" ? "entrada" : "saída";
+    const nomeMes = nomeMesPorChave(mesSelecionado).split(" de ")[0];
+    tituloResumoExtrato.innerText = `${nomeTipo} de ${nomeMes}`;
+    totalResumoExtrato.innerText =
+      `${formatarMoeda(totalDoTipo)} em ${transacoesDoTipo.length} ` +
+      (transacoesDoTipo.length === 1 ? nomeSingular : `${nomeSingular}s`);
+  }
+
+  if (tipoFiltrado !== "todos" && transacoesDoTipo.length === 0) {
+    textoVazio.style.display = "block";
+    textoVazio.innerText =
+      `Nenhuma ${tipoFiltrado === "entrada" ? "entrada" : "saída"} em ${nomeMesPorChave(mesSelecionado)}`;
+  } else if (totalNoPeriodo === 0) {
     textoVazio.style.display = "block";
     textoVazio.innerText = mostrarTodosOsMeses
       ? "Nenhuma transação ainda."
@@ -661,6 +1394,16 @@ function atualizarTela() {
   } else textoVazio.style.display = "none";
   resultadoFiltro.innerText = `Mostrando ${filtradas.length} de ${totalNoPeriodo} transações`;
   const gruposPorData = new Map();
+  const totaisPorData = new Map();
+  if (tipoFiltrado !== "todos") {
+    filtradas.forEach((transacao) => {
+      const chaveData = transacao.data || "";
+      totaisPorData.set(
+        chaveData,
+        (totaisPorData.get(chaveData) || 0) + transacao.valor,
+      );
+    });
+  }
   filtradas
     .sort(
       (a, b) =>
@@ -674,7 +1417,19 @@ function atualizarTela() {
         grupo.className = "grupo-dia-extrato";
         const cabecalho = document.createElement("h4");
         cabecalho.className = "titulo-dia-extrato";
-        cabecalho.innerText = tituloDataExtrato(chaveData);
+        if (tipoFiltrado === "todos") {
+          cabecalho.innerText = tituloDataExtrato(chaveData);
+        } else {
+          const data = document.createElement("span");
+          data.innerText = tituloCompletoDataExtrato(chaveData);
+          const totalDia = document.createElement("strong");
+          totalDia.className = tipoFiltrado;
+          const sinal = tipoFiltrado === "entrada" ? "+" : "-";
+          totalDia.innerText =
+            `${sinal} ${formatarMoeda(totaisPorData.get(chaveData) || 0)}`;
+          cabecalho.appendChild(data);
+          cabecalho.appendChild(totalDia);
+        }
         const lancamentosDoDia = document.createElement("ul");
         lancamentosDoDia.className = "lancamentos-dia-extrato";
         grupo.appendChild(cabecalho);
@@ -692,11 +1447,17 @@ function atualizarTela() {
       descricao.innerText = t.descricao || "Sem descrição";
       const cat = document.createElement("span");
       cat.className = "categoria";
-      cat.innerText = t.formaPagamento
-        ? `${t.categoria || "Outros"} · ${t.formaPagamento}`
-        : t.categoria || "Outros";
+      cat.innerText = t.categoria || "Outros";
+      const formaPagamento = document.createElement("span");
+      formaPagamento.className = "detalhe-lancamento";
+      formaPagamento.innerText = t.formaPagamento || "Forma não informada";
+      const dataLancamento = document.createElement("span");
+      dataLancamento.className = "data-lancamento";
+      dataLancamento.innerText = formatarData(t.data) || "Data não informada";
       info.appendChild(descricao);
       info.appendChild(cat);
+      info.appendChild(formaPagamento);
+      info.appendChild(dataLancamento);
 
       const valor = document.createElement("strong");
       valor.className = `valor-lancamento ${t.tipo === "entrada" ? "entrada" : "saida"}`;
@@ -979,12 +1740,22 @@ document.getElementById("btn-limpar").addEventListener("click", () => {
 document.getElementById("btn-exportar").addEventListener("click", exportarCSV);
 campoBusca.addEventListener("input", atualizarTela);
 filtroCategoria.addEventListener("change", atualizarTela);
-filtroTipo.addEventListener("change", atualizarTela);
+filtroTipo.addEventListener("change", () => {
+  if (filtroTipo.value !== "todos" && mostrarTodosOsMeses)
+    mostrarTodosOsMeses = false;
+  atualizarTela();
+});
 document
   .getElementById("btn-mes-anterior")
   .addEventListener("click", () => mudarMes(-1));
 document
   .getElementById("btn-proximo-mes")
+  .addEventListener("click", () => mudarMes(1));
+document
+  .getElementById("btn-mes-anterior-extrato")
+  .addEventListener("click", () => mudarMes(-1));
+document
+  .getElementById("btn-proximo-mes-extrato")
   .addEventListener("click", () => mudarMes(1));
 document
   .getElementById("btn-mes-atual")
@@ -998,6 +1769,32 @@ document
 document
   .getElementById("btn-proximo-mes-grafico")
   .addEventListener("click", () => mudarMes(1));
+graficoPizzaEl.addEventListener("click", selecionarFatiaGrafico);
+document
+  .getElementById("btn-fechar-detalhe-grafico")
+  .addEventListener("click", fecharDetalheCategoriaGrafico);
+document
+  .getElementById("btn-ver-extrato-categoria")
+  .addEventListener("click", () => {
+    const categoria = categoriaSelecionadaNoGrafico;
+    if (!categoria) return;
+    if (
+      !Array.from(filtroCategoria.options).some(
+        (opcao) => opcao.value === categoria,
+      )
+    ) {
+      const opcao = document.createElement("option");
+      opcao.value = categoria;
+      opcao.textContent = categoria;
+      filtroCategoria.appendChild(opcao);
+    }
+    filtroCategoria.value = categoria;
+    filtroTipo.value = "saida";
+    campoBusca.value = "";
+    mostrarTodosOsMeses = false;
+    atualizarTela();
+    mostrarArea("extrato");
+  });
 
 btnOcultarSaldo.addEventListener("click", () => {
   saldoOculto = !saldoOculto;
@@ -1022,6 +1819,7 @@ function mostrarArea(nome, persistir = true) {
     ? nome
     : "inicio";
   const areaAtual = document.querySelector(".area-app:not([hidden])");
+  if (nomeValido !== "grafico") fecharDetalheCategoriaGrafico();
   areasApp.forEach((area) => {
     area.hidden = area.id !== `area-${nomeValido}`;
   });
@@ -1038,7 +1836,12 @@ function mostrarArea(nome, persistir = true) {
   });
   if (persistir) localStorage.setItem("area-financas", nomeValido);
   window.scrollTo({ top: 0, behavior: "smooth" });
-  if (nomeValido === "grafico") setTimeout(atualizarGraficoPizza, 50);
+  if (nomeValido === "grafico") {
+    if (areaAtual !== areaNova) animarGraficosAoAbrir();
+    setTimeout(atualizarGraficoPizza, 50);
+  }
+  if (nomeValido === "menu" && areaAtual !== areaNova)
+    animarProgressoMetaAoAbrir();
 }
 
 botoesArea.forEach((botao) => {
@@ -1046,6 +1849,35 @@ botoesArea.forEach((botao) => {
 });
 
 const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
+let temporizadorAnimacaoMeta = null;
+function animarProgressoMetaAoAbrir() {
+  const areaMenu = document.getElementById("area-menu");
+  clearTimeout(temporizadorAnimacaoMeta);
+  areaMenu.classList.remove("animando-progresso-meta");
+  if (movimentoReduzido.matches || !meta.objetivo) return;
+  void areaMenu.offsetWidth;
+  areaMenu.classList.add("animando-progresso-meta");
+  temporizadorAnimacaoMeta = setTimeout(
+    () => areaMenu.classList.remove("animando-progresso-meta"),
+    900,
+  );
+}
+
+function animarGraficosAoAbrir() {
+  const areaGrafico = document.getElementById("area-grafico");
+  clearTimeout(temporizadorAnimacaoGrafico);
+  areaGrafico.classList.remove("animando-graficos");
+  if (movimentoReduzido.matches) return;
+  void areaGrafico.offsetWidth;
+  requestAnimationFrame(() =>
+    areaGrafico.classList.add("animando-graficos"),
+  );
+  temporizadorAnimacaoGrafico = setTimeout(
+    () => areaGrafico.classList.remove("animando-graficos"),
+    1000,
+  );
+}
+
 const brilhoVerde = document.querySelector(".brilho-verde");
 const brilhoCinza = document.querySelector(".brilho-cinza");
 let parallaxPendente = false;
@@ -1073,16 +1905,21 @@ window.addEventListener(
   { passive: true },
 );
 
-document.getElementById("acao-entrada").addEventListener("click", () => {
-  mostrarArea("inicio");
-  selecionarTipoTransacao("entrada");
-  setTimeout(() => campoDescricao.focus(), 50);
-});
-document.getElementById("acao-saida").addEventListener("click", () => {
-  mostrarArea("inicio");
-  selecionarTipoTransacao("saida");
-  setTimeout(() => campoDescricao.focus(), 50);
-});
+function abrirExtratoFiltrado(tipo) {
+  filtroTipo.value = tipo;
+  campoBusca.value = "";
+  filtroCategoria.value = "todas";
+  mostrarTodosOsMeses = false;
+  atualizarTela();
+  mostrarArea("extrato");
+}
+
+document
+  .getElementById("acao-entrada")
+  .addEventListener("click", () => abrirExtratoFiltrado("entrada"));
+document
+  .getElementById("acao-saida")
+  .addEventListener("click", () => abrirExtratoFiltrado("saida"));
 document.getElementById("acao-cofrinho").addEventListener("click", () => {
   mostrarArea("menu");
   setTimeout(
@@ -1095,7 +1932,11 @@ document.getElementById("acao-cofrinho").addEventListener("click", () => {
 });
 document
   .getElementById("acao-extrato")
-  .addEventListener("click", () => mostrarArea("extrato"));
+  .addEventListener("click", () => {
+    filtroTipo.value = "todos";
+    atualizarTela();
+    mostrarArea("extrato");
+  });
 
 const areaSalva = localStorage.getItem("area-financas");
 localStorage.removeItem("nome-usuario");

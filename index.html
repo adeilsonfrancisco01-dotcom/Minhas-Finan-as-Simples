@@ -252,6 +252,29 @@
             <span>Movimentações</span>
             <h2>Extrato</h2>
           </div>
+          <div class="card seletor-periodo seletor-periodo-extrato">
+            <div class="seletor-mes">
+              <button
+                type="button"
+                id="btn-mes-anterior-extrato"
+                aria-label="Mês anterior no extrato"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <strong id="nome-mes-extrato">Mês atual</strong>
+              <button
+                type="button"
+                id="btn-proximo-mes-extrato"
+                aria-label="Próximo mês no extrato"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+            </div>
+          </div>
           <div class="card lista" id="extrato">
             <div class="filtros">
               <input type="text" id="busca" placeholder="Buscar - Ex: Pizza" />
@@ -277,6 +300,10 @@
                 </select>
               </div>
               <p id="resultado-filtro"></p>
+            </div>
+            <div id="resumo-extrato" class="resumo-extrato" hidden>
+              <h3 id="titulo-resumo-extrato"></h3>
+              <p id="total-resumo-extrato"></p>
             </div>
             <p id="vazio">Nenhuma transação ainda.</p>
             <ul id="lista-transacoes"></ul>
@@ -349,6 +376,59 @@
               <div id="grafico"></div>
             </div>
           </div>
+          <section
+            class="card detalhe-categoria-grafico"
+            id="detalhe-categoria-grafico"
+            aria-labelledby="nome-categoria-detalhe"
+            aria-live="polite"
+            hidden
+          >
+            <div class="cabecalho-detalhe-categoria">
+              <div class="nome-detalhe-categoria">
+                <span id="cor-categoria-detalhe" aria-hidden="true"></span>
+                <h3 id="nome-categoria-detalhe"></h3>
+              </div>
+              <button id="btn-fechar-detalhe-grafico" type="button">
+                Fechar
+              </button>
+            </div>
+            <div class="resumo-detalhe-categoria">
+              <strong id="total-categoria-detalhe"></strong>
+              <span id="percentual-categoria-detalhe"></span>
+              <span id="quantidade-categoria-detalhe"></span>
+            </div>
+            <p id="insight-categoria-detalhe"></p>
+            <div class="metricas-detalhe-categoria">
+              <section>
+                <h4>Comparação com o mês anterior</h4>
+                <p id="comparacao-categoria-detalhe"></p>
+              </section>
+              <section>
+                <h4>Média e projeção</h4>
+                <p id="media-categoria-detalhe"></p>
+                <p id="projecao-categoria-detalhe"></p>
+              </section>
+              <section>
+                <h4 id="titulo-contexto-categoria"></h4>
+                <div class="contexto-detalhe-categoria">
+                  <span id="entradas-contexto-categoria"></span>
+                  <span id="saidas-contexto-categoria"></span>
+                  <span id="saldo-contexto-categoria"></span>
+                </div>
+              </section>
+            </div>
+            <section class="lancamentos-categoria-detalhe">
+              <h4>Lançamentos da categoria</h4>
+              <ul id="lista-lancamentos-categoria"></ul>
+            </section>
+            <button
+              id="btn-ver-extrato-categoria"
+              class="botao-destaque"
+              type="button"
+            >
+              Ver no Extrato
+            </button>
+          </section>
           <div class="card ranking-card">
             <div class="titulo-card">
               <div>
@@ -374,33 +454,146 @@
                 <h2>Meu Cofrinho</h2>
               </div>
             </div>
-            <p id="meta-nome">Nenhuma meta ainda. Crie uma!</p>
-            <div class="barra-fundo">
-              <div id="barra-meta" class="barra-preenchimento"></div>
+            <div
+              id="resumo-meta-cofrinho"
+              class="resumo-meta-cofrinho"
+              role="button"
+              tabindex="0"
+              aria-controls="detalhe-meta-cofrinho"
+              aria-expanded="false"
+              hidden
+            >
+              <strong id="meta-nome"></strong>
+              <div
+                class="barra-fundo"
+                role="progressbar"
+                aria-label="Progresso da meta"
+              >
+                <div id="barra-meta" class="barra-preenchimento"></div>
+              </div>
+              <p id="meta-texto"></p>
+              <p id="meta-falta"></p>
+              <p id="meta-status" hidden>Meta atingida</p>
             </div>
-            <p id="meta-texto">R$ 0 de R$ 0</p>
-            <div class="linha">
+            <div id="acoes-cofrinho" class="acoes-cofrinho" hidden>
+              <label for="valor-cofrinho">Valor para guardar ou retirar</label>
               <input
                 type="text"
-                id="nome-meta"
-                placeholder="Meta - Ex: Viagem"
+                id="valor-cofrinho"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="Ex: 37,50"
               />
-              <input
-                type="number"
-                id="valor-meta"
-                placeholder="Quanto? Ex: 2000"
-              />
+              <div class="atalhos-cofrinho" aria-label="Valores rápidos">
+                <button type="button" data-valor-cofrinho="10">R$ 10</button>
+                <button type="button" data-valor-cofrinho="20">R$ 20</button>
+                <button type="button" data-valor-cofrinho="50">R$ 50</button>
+                <button type="button" data-valor-cofrinho="100">R$ 100</button>
+                <button type="button" data-valor-cofrinho="200">R$ 200</button>
+              </div>
+              <div class="botoes botoes-cofrinho">
+                <button id="btn-guardar" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v8M8 12h8" /></svg
+                  ><span id="texto-btn-guardar">Guardar</span>
+                </button>
+                <button id="btn-retirar" type="button">Retirar</button>
+              </div>
+              <p id="mensagem-cofrinho" role="status" hidden></p>
             </div>
-            <div class="linha">
-              <button id="btn-criar-meta" type="button">Criar Meta</button>
-              <button id="btn-guardar" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 8v8M8 12h8" /></svg
-                ><span>Guardar R$ 50</span>
+            <div id="form-criar-meta">
+              <div class="linha">
+                <input
+                  type="text"
+                  id="nome-meta"
+                  placeholder="Meta - Ex: Viagem"
+                />
+                <input
+                  type="number"
+                  id="valor-meta"
+                  placeholder="Quanto? Ex: 2000"
+                />
+              </div>
+              <button id="btn-criar-meta" type="button" class="botao-destaque">
+                Criar Meta
               </button>
             </div>
           </div>
+
+          <section
+            class="card detalhe-meta-cofrinho"
+            id="detalhe-meta-cofrinho"
+            aria-labelledby="titulo-detalhe-meta"
+            hidden
+          >
+            <div class="cabecalho-detalhe-meta">
+              <h2 id="titulo-detalhe-meta">Detalhes da meta</h2>
+              <button id="btn-fechar-detalhe-meta" type="button">Fechar</button>
+            </div>
+            <div class="resumo-historico-meta">
+              <div>
+                <span>Total guardado neste mês</span>
+                <strong id="total-mes-cofrinho"></strong>
+              </div>
+              <div>
+                <span>Depósitos no total</span>
+                <strong id="quantidade-depositos-cofrinho"></strong>
+              </div>
+              <div>
+                <span>Média por depósito</span>
+                <strong id="media-deposito-cofrinho"></strong>
+              </div>
+            </div>
+            <section class="simulacao-cofrinho">
+              <h3>Simulação semanal</h3>
+              <p id="simulacao-cofrinho"></p>
+            </section>
+            <section class="historico-cofrinho">
+              <h3>Histórico</h3>
+              <p id="sem-historico-cofrinho" hidden>
+                O histórico começa nos próximos depósitos e retiradas.
+              </p>
+              <ul id="lista-historico-cofrinho"></ul>
+            </section>
+            <div id="acoes-meta-detalhe" class="acoes-meta-detalhe">
+              <button id="btn-editar-meta" type="button">Editar meta</button>
+              <button id="btn-excluir-meta" type="button">
+                Excluir meta
+              </button>
+            </div>
+            <div id="form-editar-meta" hidden>
+              <div class="linha">
+                <input
+                  type="text"
+                  id="editar-nome-meta"
+                  aria-label="Nome da meta"
+                  placeholder="Nome da meta"
+                />
+                <input
+                  type="number"
+                  id="editar-valor-meta"
+                  min="0.01"
+                  step="0.01"
+                  aria-label="Valor objetivo da meta"
+                  placeholder="Valor do objetivo"
+                />
+              </div>
+              <p id="mensagem-editar-meta" role="status" hidden></p>
+              <div class="botoes">
+                <button id="btn-cancelar-editar-meta" type="button">
+                  Cancelar
+                </button>
+                <button
+                  id="btn-salvar-editar-meta"
+                  class="botao-destaque"
+                  type="button"
+                >
+                  Salvar alterações
+                </button>
+              </div>
+            </div>
+          </section>
 
           <div class="card contas-fixas" id="contas-mes">
             <h2>Contas do mês</h2>
