@@ -86,10 +86,20 @@ const elementoEntradas = document.getElementById("total-entradas");
 const elementoSaidas = document.getElementById("total-saidas");
 const listaContasFixasEl = document.getElementById("lista-contas-fixas");
 const semContasFixasEl = document.getElementById("sem-contas-fixas");
+const resumoContasMesEl = document.getElementById("resumo-contas-mes");
+const formContaMesEl = document.getElementById("form-conta-mes");
+const detalheContaMesEl = document.getElementById("detalhe-conta-mes");
+const mensagemFormContaEl = document.getElementById("mensagem-form-conta");
+const erroFormContaEl = document.getElementById("erro-form-conta");
 const descricaoContaFixaEl = document.getElementById("descricao-conta-fixa");
 const valorContaFixaEl = document.getElementById("valor-conta-fixa");
 const diaContaFixaEl = document.getElementById("dia-conta-fixa");
 const categoriaContaFixaEl = document.getElementById("categoria-conta-fixa");
+const tipoContaFixaEl = document.getElementById("tipo-conta-fixa");
+const duracaoFixaEl = document.getElementById("duracao-fixa");
+const quantidadeContaEl = document.getElementById("quantidade-conta");
+let contaSelecionadaId = null;
+let contaSelecionadaMes = null;
 const lista = document.getElementById("lista-transacoes");
 const textoVazio = document.getElementById("vazio");
 const campoDescricao = document.getElementById("descricao");
@@ -657,69 +667,605 @@ function atualizarRanking() {
   });
 }
 
-function atualizarContasFixas() {
-  const hoje = new Date();
-  const mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
-  listaContasFixasEl.innerHTML = "";
-  semContasFixasEl.style.display = contasFixas.length ? "none" : "block";
-  semContasFixasEl.innerText = "Nenhuma conta cadastrada para este mês.";
-
-  contasFixas.forEach((conta) => {
-    const item = document.createElement("li");
-    item.className = "conta-fixa-item";
-    const detalhes = document.createElement("div");
-    detalhes.className = "conta-fixa-detalhes";
-    const nome = document.createElement("strong");
-    nome.innerText = conta.descricao;
-    const status = document.createElement("span");
-    status.className = "conta-fixa-status";
-    const paga = conta.pagamentos?.includes(mesAtual);
-    status.innerText = paga ? "Pago" : "Pendente";
-    const info = document.createElement("span");
-    info.innerText = `${conta.categoria || "Contas da casa"} · vence dia ${conta.dia} · ${formatarMoeda(conta.valor)}`;
-    const botoes = document.createElement("div");
-    botoes.className = "conta-fixa-botoes";
-    const btnPagar = document.createElement("button");
-    btnPagar.type = "button";
-    btnPagar.className = "btn-pagar-conta";
-    btnPagar.innerText = paga ? "Desmarcar" : "Marcar paga";
-    btnPagar.addEventListener("click", () => pagarContaFixa(conta.id));
-    const btnExcluir = document.createElement("button");
-    btnExcluir.type = "button";
-    btnExcluir.className = "btn-remover-conta";
-    btnExcluir.setAttribute(
-      "aria-label",
-      `Remover conta fixa ${conta.descricao}`,
-    );
-    btnExcluir.innerHTML = svgIcone("lixeira");
-    btnExcluir.addEventListener("click", () => {
-      contasFixas = contasFixas.filter((c) => c.id !== conta.id);
-      salvarContasFixas();
-      atualizarContasFixas();
-    });
-    detalhes.appendChild(nome);
-    detalhes.appendChild(status);
-    detalhes.appendChild(info);
-    botoes.appendChild(btnPagar);
-    botoes.appendChild(btnExcluir);
-    item.appendChild(detalhes);
-    item.appendChild(botoes);
-    listaContasFixasEl.appendChild(item);
-  });
+function tipoConta(conta) {
+  return ["parcelada", "fixa"].includes(conta.tipo) ? conta.tipo : "unica";
 }
 
-function pagarContaFixa(id) {
-  const conta = contasFixas.find((c) => c.id === id);
-  if (!conta) return;
-  const hoje = new Date();
-  const mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
-  if (conta.pagamentos?.includes(mesAtual)) {
-    conta.pagamentos = conta.pagamentos.filter((mes) => mes !== mesAtual);
+function mesInicioConta(conta) {
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(conta.mesInicio || ""))
+    return conta.mesInicio;
+  const agora = new Date();
+  return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function diferencaMeses(inicio, fim) {
+  const [anoInicio, mesInicio] = inicio.split("-").map(Number);
+  const [anoFim, mesFim] = fim.split("-").map(Number);
+  return (anoFim - anoInicio) * 12 + mesFim - mesInicio;
+}
+
+function diaDoMes(chaveMes, dia) {
+  const [ano, mes] = chaveMes.split("-").map(Number);
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  return Math.min(Math.max(Number(dia) || 1, 1), ultimoDia);
+}
+
+function obterOcorrenciaConta(conta, mes) {
+  const tipo = tipoConta(conta);
+  const inicio = mesInicioConta(conta);
+  const numeroMes = diferencaMeses(inicio, mes);
+  const quantidade = Number(conta.quantidade);
+  if (numeroMes < 0 || (tipo === "unica" && numeroMes !== 0)) return null;
+  if (
+    tipo === "parcelada" &&
+    (!Number.isInteger(quantidade) || quantidade < 1 || numeroMes >= quantidade)
+  )
+    return null;
+  if (
+    tipo === "fixa" &&
+    conta.semFim !== true &&
+    (!Number.isInteger(quantidade) || quantidade < 1 || numeroMes >= quantidade)
+  )
+    return null;
+
+  const excecoes = conta.excluidasMeses;
+  if (Array.isArray(excecoes) && excecoes.includes(mes)) return null;
+  const ajustes = conta.ajustesMeses?.[mes] || {};
+  const pagamentos = Array.isArray(conta.pagamentos) ? conta.pagamentos : [];
+  const pagamento = conta.pagamentosDetalhes?.[mes] || null;
+  const dia = diaDoMes(mes, ajustes.dia ?? conta.dia);
+  const tipoRotulo =
+    tipo === "parcelada"
+      ? "Parcelada"
+      : tipo === "fixa"
+        ? conta.semFim === true
+          ? "Fixa sem fim"
+          : "Fixa com prazo"
+        : "Única";
+
+  return {
+    conta,
+    mes,
+    tipo,
+    descricao: ajustes.descricao ?? conta.descricao,
+    valor: Number.isFinite(Number(ajustes.valor))
+      ? Number(ajustes.valor)
+      : Number(conta.valor),
+    categoria: ajustes.categoria ?? conta.categoria ?? "Contas da casa",
+    dia,
+    vencimento: `${mes}-${String(dia).padStart(2, "0")}`,
+    numero: numeroMes + 1,
+    quantidade: tipo === "parcelada" || (tipo === "fixa" && conta.semFim !== true)
+      ? quantidade
+      : null,
+    tipoRotulo,
+    paga: pagamentos.includes(mes) || Boolean(pagamento),
+    dataPaga: pagamento?.data || "",
+    transacaoId: pagamento?.transacaoId || "",
+  };
+}
+
+function statusOcorrencia(ocorrencia) {
+  if (ocorrencia.paga) return "Paga";
+  const [ano, mes, dia] = ocorrencia.vencimento.split("-").map(Number);
+  const vencimento = Date.UTC(ano, mes - 1, dia);
+  const agora = new Date();
+  const hojeUTC = Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  const dias = Math.round((vencimento - hojeUTC) / 86400000);
+  if (dias < 0) return "Atrasada";
+  if (dias === 0) return "Vence hoje";
+  if (dias === 1) return "Vence amanhã";
+  return `Vence em ${dias} dias`;
+}
+
+function obterTransacaoVinculada(id, mes, transacaoId) {
+  return transacoes.find(
+    (transacao) =>
+      (transacaoId && transacao.id === transacaoId) ||
+      (transacao.vinculoConta?.id === id &&
+        transacao.vinculoConta?.mes === mes),
+  );
+}
+
+function renderizarDetalheConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!ocorrencia) {
+    fecharDetalheConta();
+    return;
+  }
+
+  detalheContaMesEl.hidden = false;
+  document.getElementById("detalhe-conta-nome").innerText =
+    ocorrencia.descricao;
+  document.getElementById("detalhe-conta-valor").innerText =
+    `Valor: ${formatarMoeda(ocorrencia.valor)}`;
+  document.getElementById("detalhe-conta-categoria").innerText =
+    `Categoria: ${ocorrencia.categoria}`;
+  document.getElementById("detalhe-conta-vencimento").innerText =
+    `Vencimento: ${formatarData(ocorrencia.vencimento)} (${nomeMesPorChave(ocorrencia.mes)})`;
+  document.getElementById("detalhe-conta-status").innerText =
+    `Status: ${statusOcorrencia(ocorrencia)}`;
+  document.getElementById("detalhe-conta-tipo").innerText =
+    `Tipo: ${ocorrencia.tipoRotulo}`;
+  document.getElementById("detalhe-conta-parcela").innerText =
+    ocorrencia.tipo === "parcelada"
+      ? `Parcela ${ocorrencia.numero} de ${ocorrencia.quantidade}`
+      : ocorrencia.tipo === "fixa" && ocorrencia.quantidade
+        ? `Mês ${ocorrencia.numero} de ${ocorrencia.quantidade}`
+        : ocorrencia.tipo === "fixa"
+          ? `Mês ${ocorrencia.numero}`
+          : "Conta do mês";
+  const pagaEm = document.getElementById("detalhe-conta-paga-em");
+  pagaEm.hidden = !ocorrencia.paga || !ocorrencia.dataPaga;
+  pagaEm.innerText = ocorrencia.dataPaga
+    ? `Paga em: ${formatarData(ocorrencia.dataPaga)}`
+    : "";
+  const linked = obterTransacaoVinculada(
+    conta.id,
+    ocorrencia.mes,
+    ocorrencia.transacaoId,
+  );
+  document.getElementById("opcao-lancar-saida").hidden = ocorrencia.paga;
+  document.getElementById("campo-forma-pagamento-conta").hidden =
+    ocorrencia.paga;
+  document.getElementById("opcao-remover-saida").hidden =
+    !ocorrencia.paga || !linked;
+  document.getElementById("btn-pagar-conta").innerText = ocorrencia.paga
+    ? "Marcar pendente"
+    : "Marcar paga";
+  document.getElementById("btn-excluir-serie-conta").hidden =
+    ocorrencia.tipo === "unica";
+
+  const checkboxRemover = document.getElementById("remover-saida-conta");
+  checkboxRemover.checked = Boolean(linked);
+  document.getElementById("dados-detalhe-conta").hidden =
+    !document.getElementById("edicao-detalhe-conta").hidden;
+}
+
+function abrirDetalheConta(id, mes) {
+  contaSelecionadaId = id;
+  contaSelecionadaMes = mes;
+  document.getElementById("edicao-detalhe-conta").hidden = true;
+  document.getElementById("dados-detalhe-conta").hidden = false;
+  renderizarDetalheConta();
+}
+
+function fecharDetalheConta() {
+  contaSelecionadaId = null;
+  contaSelecionadaMes = null;
+  detalheContaMesEl.hidden = true;
+  document.getElementById("edicao-detalhe-conta").hidden = true;
+  document.getElementById("dados-detalhe-conta").hidden = false;
+}
+
+function atualizarContasFixas() {
+  listaContasFixasEl.innerHTML = "";
+  const ocorrencias = mostrarTodosOsMeses
+    ? []
+    : contasFixas
+        .map((conta) => obterOcorrenciaConta(conta, mesSelecionado))
+        .filter(Boolean);
+  const pendentes = ocorrencias.filter((ocorrencia) => !ocorrencia.paga);
+  const pagos = ocorrencias.filter((ocorrencia) => ocorrencia.paga);
+  const totalPendente = pendentes.reduce(
+    (soma, ocorrencia) => soma + ocorrencia.valor,
+    0,
+  );
+  const totalPago = pagos.reduce(
+    (soma, ocorrencia) => soma + ocorrencia.valor,
+    0,
+  );
+  resumoContasMesEl.innerText = mostrarTodosOsMeses
+    ? "Selecione um mês para ver as contas."
+    : `Pendente ${formatarMoeda(totalPendente)} em ${pendentes.length} ${pendentes.length === 1 ? "conta" : "contas"}${pagos.length ? ` · Pago ${formatarMoeda(totalPago)}` : ""}`;
+  semContasFixasEl.hidden = ocorrencias.length > 0 || mostrarTodosOsMeses;
+  semContasFixasEl.innerText = mostrarTodosOsMeses
+    ? "Contas do mês ficam ocultas ao ver todos os meses."
+    : "Nenhuma conta neste mês.";
+
+  ocorrencias
+    .sort(
+      (a, b) =>
+        Number(a.paga) - Number(b.paga) ||
+        a.vencimento.localeCompare(b.vencimento) ||
+        a.descricao.localeCompare(b.descricao, "pt-BR"),
+    )
+    .forEach((ocorrencia) => {
+      const item = document.createElement("li");
+      item.className = `conta-fixa-item${ocorrencia.paga ? " conta-paga" : ""}`;
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.className = "conta-fixa-resumo";
+      const topo = document.createElement("span");
+      topo.className = "conta-fixa-topo";
+      const nome = document.createElement("strong");
+      nome.innerText = ocorrencia.descricao;
+      const status = document.createElement("span");
+      status.className = `conta-fixa-status ${ocorrencia.paga ? "paga" : "pendente"}`;
+      status.innerText = statusOcorrencia(ocorrencia);
+      topo.append(nome, status);
+      const info = document.createElement("span");
+      info.className = "conta-fixa-info";
+      info.innerText =
+        `${ocorrencia.categoria} · vence ${formatarData(ocorrencia.vencimento)} · ${formatarMoeda(ocorrencia.valor)}`;
+      const recorrencia = document.createElement("span");
+      recorrencia.className = "conta-fixa-recorrencia";
+      recorrencia.innerText =
+        ocorrencia.tipo === "parcelada"
+          ? `Parcela ${ocorrencia.numero} de ${ocorrencia.quantidade}`
+          : ocorrencia.tipo === "fixa" && ocorrencia.quantidade
+            ? `Mês ${ocorrencia.numero} de ${ocorrencia.quantidade}`
+            : ocorrencia.tipo === "fixa"
+              ? `Mês ${ocorrencia.numero}`
+              : "";
+      abrir.append(topo, info, recorrencia);
+      abrir.addEventListener("click", () =>
+        abrirDetalheConta(ocorrencia.conta.id, ocorrencia.mes),
+      );
+      item.appendChild(abrir);
+      listaContasFixasEl.appendChild(item);
+    });
+
+  if (contaSelecionadaId && contaSelecionadaMes === mesSelecionado)
+    renderizarDetalheConta();
+}
+
+function salvarPagamentoConta(ocorrencia, transacaoId, data) {
+  const conta = ocorrencia.conta;
+  if (!conta.pagamentosDetalhes || typeof conta.pagamentosDetalhes !== "object")
+    conta.pagamentosDetalhes = {};
+  conta.pagamentosDetalhes[ocorrencia.mes] = {
+    data,
+    transacaoId: transacaoId || "",
+  };
+  const pagamentos = Array.isArray(conta.pagamentos) ? conta.pagamentos : [];
+  if (!pagamentos.includes(ocorrencia.mes))
+    conta.pagamentos = [...pagamentos, ocorrencia.mes];
+}
+
+function marcarContaPaga() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!ocorrencia) return;
+  const pagamentos =
+    conta.pagamentosDetalhes && typeof conta.pagamentosDetalhes === "object"
+      ? conta.pagamentosDetalhes
+      : {};
+
+  if (ocorrencia.paga) {
+    const linked = obterTransacaoVinculada(
+      conta.id,
+      ocorrencia.mes,
+      ocorrencia.transacaoId,
+    );
+    if (
+      linked &&
+      document.getElementById("remover-saida-conta").checked
+    ) {
+      transacoes = transacoes.filter((transacao) => transacao !== linked);
+      salvar();
+    } else if (linked) {
+      delete linked.vinculoConta;
+      salvar();
+    }
+    delete pagamentos[ocorrencia.mes];
+    conta.pagamentosDetalhes = pagamentos;
+    conta.pagamentos = (conta.pagamentos || []).filter(
+      (mes) => mes !== ocorrencia.mes,
+    );
   } else {
-    conta.pagamentos = [...(conta.pagamentos || []), mesAtual];
+    const dataPaga = dataLocalHoje();
+    const registrarSaida = document.getElementById("lancar-saida-conta").checked;
+    let transacao = obterTransacaoVinculada(conta.id, ocorrencia.mes, "");
+    if (registrarSaida && !transacao) {
+      transacao = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        descricao: ocorrencia.descricao,
+        valor: ocorrencia.valor,
+        tipo: "saida",
+        data: dataPaga,
+        categoria: ocorrencia.categoria,
+        formaPagamento: document.getElementById("forma-pagamento-conta").value,
+        vinculoConta: { id: conta.id, mes: ocorrencia.mes },
+      };
+      transacoes.push(transacao);
+      salvar();
+    }
+    salvarPagamentoConta(
+      ocorrencia,
+      transacao ? transacao.id : "",
+      dataPaga,
+    );
   }
   salvarContasFixas();
-  atualizarContasFixas();
+  atualizarTela();
+}
+
+function removerTransacoesDaConta(conta, ocorrencia) {
+  const pagamento = conta.pagamentosDetalhes?.[ocorrencia.mes];
+  const transacaoId = pagamento?.transacaoId || "";
+  transacoes = transacoes.filter(
+    (transacao) =>
+      transacao.id !== transacaoId &&
+      !(
+        transacao.vinculoConta?.id === conta.id &&
+        transacao.vinculoConta?.mes === ocorrencia.mes
+      ),
+  );
+  salvar();
+}
+
+function excluirOcorrenciaConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!conta || !ocorrencia) return;
+  if (
+    !confirm(
+      `Excluir "${ocorrencia.descricao}" deste mês? A saída ligada também será removida.`,
+    )
+  )
+    return;
+  removerTransacoesDaConta(conta, ocorrencia);
+  if (!Array.isArray(conta.excluidasMeses)) conta.excluidasMeses = [];
+  conta.excluidasMeses.push(ocorrencia.mes);
+  fecharDetalheConta();
+  salvarContasFixas();
+  atualizarTela();
+}
+
+function excluirSerieConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  if (!conta || tipoConta(conta) === "unica") return;
+  if (
+    !confirm(
+      `Excluir a série "${conta.descricao}" e as saídas vinculadas a ela?`,
+    )
+  )
+    return;
+  const idsVinculados = new Set(
+    Object.values(conta.pagamentosDetalhes || {})
+      .map((pagamento) => pagamento?.transacaoId)
+      .filter(Boolean),
+  );
+  transacoes = transacoes.filter(
+    (transacao) =>
+      !idsVinculados.has(transacao.id) &&
+      transacao.vinculoConta?.id !== conta.id,
+  );
+  contasFixas = contasFixas.filter((item) => item.id !== conta.id);
+  fecharDetalheConta();
+  salvar();
+  salvarContasFixas();
+  atualizarTela();
+}
+
+function atualizarOpcoesTipoConta() {
+  const tipo = tipoContaFixaEl.value;
+  const fixa = tipo === "fixa";
+  const parcelas = tipo === "parcelada";
+  document.getElementById("opcoes-duracao-fixa").hidden = !fixa;
+  const quantidadeVisivel =
+    parcelas || (fixa && duracaoFixaEl.value === "prazo");
+  document.getElementById("quantidade-parcelas").hidden = !quantidadeVisivel;
+  document.getElementById("rotulo-quantidade-conta").innerText = parcelas
+    ? "Número de parcelas"
+    : "Quantidade de meses";
+  quantidadeContaEl.required = quantidadeVisivel;
+}
+
+function abrirFormularioConta() {
+  fecharDetalheConta();
+  erroFormContaEl.hidden = true;
+  mensagemFormContaEl.hidden = true;
+  formContaMesEl.hidden = false;
+  descricaoContaFixaEl.focus();
+}
+
+function fecharFormularioConta() {
+  formContaMesEl.hidden = true;
+  erroFormContaEl.hidden = true;
+  descricaoContaFixaEl.value = "";
+  valorContaFixaEl.value = "";
+  diaContaFixaEl.value = "";
+  quantidadeContaEl.value = "";
+  tipoContaFixaEl.value = "unica";
+  duracaoFixaEl.value = "sem-fim";
+  atualizarOpcoesTipoConta();
+}
+
+function cadastrarConta() {
+  const descricao = descricaoContaFixaEl.value.trim();
+  const valor = Number(valorContaFixaEl.value);
+  const dia = Number(diaContaFixaEl.value);
+  const tipo = tipoContaFixaEl.value;
+  const quantidade = Number(quantidadeContaEl.value);
+  const precisaQuantidade =
+    tipo === "parcelada" ||
+    (tipo === "fixa" && duracaoFixaEl.value === "prazo");
+  if (
+    !descricao ||
+    !Number.isFinite(valor) ||
+    valor <= 0 ||
+    !Number.isInteger(dia) ||
+    dia < 1 ||
+    dia > 31 ||
+    (precisaQuantidade &&
+      (!Number.isInteger(quantidade) || quantidade < 1))
+  ) {
+    erroFormContaEl.innerText =
+      "Informe nome, valor, dia entre 1 e 31 e uma quantidade válida quando houver prazo.";
+    erroFormContaEl.hidden = false;
+    return;
+  }
+
+  const conta = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    descricao,
+    valor,
+    dia,
+    categoria: categoriaContaFixaEl.value,
+    tipo,
+    mesInicio: mesSelecionado,
+    pagamentos: [],
+  };
+  if (tipo === "parcelada") conta.quantidade = quantidade;
+  if (tipo === "fixa") {
+    conta.semFim = duracaoFixaEl.value === "sem-fim";
+    if (!conta.semFim) conta.quantidade = quantidade;
+  }
+  contasFixas.push(conta);
+  salvarContasFixas();
+  fecharFormularioConta();
+  atualizarTela();
+}
+
+function prepararEdicaoConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!conta || !ocorrencia) return;
+  document.getElementById("editar-nome-conta").value = ocorrencia.descricao;
+  document.getElementById("editar-valor-conta").value = ocorrencia.valor;
+  document.getElementById("editar-dia-conta").value = ocorrencia.dia;
+  const categoria = document.getElementById("editar-categoria-conta");
+  if (
+    !Array.from(categoria.options).some(
+      (opcao) => opcao.value === ocorrencia.categoria,
+    )
+  ) {
+    const opcao = document.createElement("option");
+    opcao.value = ocorrencia.categoria;
+    opcao.textContent = ocorrencia.categoria;
+    categoria.appendChild(opcao);
+  }
+  categoria.value = ocorrencia.categoria;
+  document.getElementById("escopo-edicao-conta").value = "mes";
+  atualizarEscopoEdicaoConta();
+  document.getElementById("dados-detalhe-conta").hidden = true;
+  document.getElementById("edicao-detalhe-conta").hidden = false;
+}
+
+function atualizarEscopoEdicaoConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!ocorrencia) return;
+  const nomeMudou =
+    document.getElementById("editar-nome-conta").value.trim() !==
+    ocorrencia.descricao;
+  const categoriaMudou =
+    document.getElementById("editar-categoria-conta").value !==
+    ocorrencia.categoria;
+  const diaMudou =
+    Number(document.getElementById("editar-dia-conta").value) !==
+    ocorrencia.dia;
+  const precisaEscopo =
+    ocorrencia.tipo !== "unica" && (nomeMudou || categoriaMudou || diaMudou);
+  document.getElementById("escopo-edicao-conta-label").hidden =
+    !precisaEscopo;
+  document.getElementById("escopo-edicao-conta").hidden = !precisaEscopo;
+}
+
+function salvarEdicaoConta() {
+  const conta = contasFixas.find((item) => item.id === contaSelecionadaId);
+  const ocorrencia = conta
+    ? obterOcorrenciaConta(conta, contaSelecionadaMes)
+    : null;
+  if (!conta || !ocorrencia) return;
+
+  const descricao = document
+    .getElementById("editar-nome-conta")
+    .value.trim();
+  const valor = Number(document.getElementById("editar-valor-conta").value);
+  const dia = Number(document.getElementById("editar-dia-conta").value);
+  const categoria = document.getElementById("editar-categoria-conta").value;
+  if (
+    !descricao ||
+    !Number.isFinite(valor) ||
+    valor <= 0 ||
+    !Number.isInteger(dia) ||
+    dia < 1 ||
+    dia > 31
+  ) {
+    mensagemFormContaEl.innerText =
+      "Informe nome, valor maior que zero e dia de vencimento entre 1 e 31.";
+    mensagemFormContaEl.hidden = false;
+    return;
+  }
+
+  const alteracoes = {
+    descricao: descricao !== ocorrencia.descricao,
+    categoria: categoria !== ocorrencia.categoria,
+    dia: dia !== ocorrencia.dia,
+    valor: valor !== ocorrencia.valor,
+  };
+  const escopo = document.getElementById("escopo-edicao-conta").value;
+  const ajustes = { ...(conta.ajustesMeses?.[ocorrencia.mes] || {}) };
+  if (alteracoes.valor) ajustes.valor = valor;
+
+  if (escopo === "serie" && ocorrencia.tipo !== "unica") {
+    for (const propriedade of ["descricao", "categoria", "dia"]) {
+      if (!alteracoes[propriedade]) continue;
+      conta[propriedade] =
+        propriedade === "descricao"
+          ? descricao
+          : propriedade === "categoria"
+            ? categoria
+            : dia;
+      Object.values(conta.ajustesMeses || {}).forEach((ajuste) => {
+        delete ajuste[propriedade];
+      });
+      delete ajustes[propriedade];
+    }
+  } else {
+    for (const propriedade of ["descricao", "categoria", "dia"]) {
+      if (!alteracoes[propriedade]) continue;
+      ajustes[propriedade] =
+        propriedade === "descricao"
+          ? descricao
+          : propriedade === "categoria"
+            ? categoria
+            : dia;
+    }
+  }
+  if (Object.keys(ajustes).length) {
+    if (!conta.ajustesMeses) conta.ajustesMeses = {};
+    conta.ajustesMeses[ocorrencia.mes] = ajustes;
+  }
+
+  const mesesAtualizados =
+    escopo === "serie" && ocorrencia.tipo !== "unica"
+      ? Object.keys(conta.pagamentosDetalhes || {})
+      : [ocorrencia.mes];
+  mesesAtualizados.forEach((mes) => {
+    const registro = conta.pagamentosDetalhes?.[mes];
+    if (!registro?.transacaoId) return;
+    const transacao = transacoes.find(
+      (item) => item.id === registro.transacaoId,
+    );
+    if (!transacao) return;
+    const dadosMes = obterOcorrenciaConta(conta, mes);
+    if (!dadosMes) return;
+    transacao.descricao = dadosMes.descricao;
+    transacao.categoria = dadosMes.categoria;
+    if (mes === ocorrencia.mes && alteracoes.valor)
+      transacao.valor = dadosMes.valor;
+  });
+  salvarContasFixas();
+  salvar();
+  mensagemFormContaEl.hidden = true;
+  document.getElementById("edicao-detalhe-conta").hidden = true;
+  document.getElementById("dados-detalhe-conta").hidden = false;
+  atualizarTela();
 }
 
 function formatarData(d) {
@@ -807,22 +1353,28 @@ function mudarMes(delta) {
   const [ano, mes] = mesSelecionado.split("-").map(Number);
   const novaData = new Date(ano, mes - 1 + delta, 1);
   mesSelecionado = `${novaData.getFullYear()}-${String(novaData.getMonth() + 1).padStart(2, "0")}`;
+  fecharDetalheConta();
   fecharDetalheCategoriaGrafico();
   atualizarTela();
+  animarGraficosSeVisivel();
 }
 
 function mostrarMesAtual() {
   const agora = new Date();
   mesSelecionado = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
   mostrarTodosOsMeses = false;
+  fecharDetalheConta();
   fecharDetalheCategoriaGrafico();
   atualizarTela();
+  animarGraficosSeVisivel();
 }
 
 function mostrarTodosMeses() {
   mostrarTodosOsMeses = true;
+  fecharDetalheConta();
   fecharDetalheCategoriaGrafico();
   atualizarTela();
+  animarGraficosSeVisivel();
 }
 
 function atualizarHistoricoMeses() {
@@ -1693,40 +2245,53 @@ document.querySelectorAll("[data-atalho]").forEach((botao) => {
   });
 });
 document
-  .getElementById("btn-adicionar-conta-fixa")
+  .getElementById("btn-nova-conta")
   .addEventListener("click", () => {
-    const descricao = descricaoContaFixaEl.value.trim();
-    const valor = parseFloat(valorContaFixaEl.value);
-    const dia = parseInt(diaContaFixaEl.value, 10);
-    if (
-      !descricao ||
-      !Number.isFinite(valor) ||
-      valor <= 0 ||
-      !Number.isInteger(dia) ||
-      dia < 1 ||
-      dia > 31
-    ) {
-      tocarErro();
-      alert(
-        "Preencha a descrição, um valor maior que zero e o dia de vencimento entre 1 e 31!",
-      );
-      return;
-    }
-    contasFixas.push({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      descricao,
-      valor,
-      dia,
-      categoria: categoriaContaFixaEl.value,
-      pagamentos: [],
-    });
-    salvarContasFixas();
-    atualizarContasFixas();
-    atualizarGastosFixosRamo();
-    descricaoContaFixaEl.value = "";
-    valorContaFixaEl.value = "";
-    diaContaFixaEl.value = "";
+    if (formContaMesEl.hidden) abrirFormularioConta();
+    else fecharFormularioConta();
   });
+document
+  .getElementById("btn-cancelar-conta")
+  .addEventListener("click", fecharFormularioConta);
+document
+  .getElementById("btn-adicionar-conta-fixa")
+  .addEventListener("click", cadastrarConta);
+tipoContaFixaEl.addEventListener("change", atualizarOpcoesTipoConta);
+duracaoFixaEl.addEventListener("change", atualizarOpcoesTipoConta);
+document
+  .getElementById("btn-fechar-detalhe-conta")
+  .addEventListener("click", fecharDetalheConta);
+document
+  .getElementById("btn-editar-conta")
+  .addEventListener("click", prepararEdicaoConta);
+document
+  .getElementById("btn-cancelar-edicao-conta")
+  .addEventListener("click", () => {
+    document.getElementById("edicao-detalhe-conta").hidden = true;
+    document.getElementById("dados-detalhe-conta").hidden = false;
+    mensagemFormContaEl.hidden = true;
+  });
+document
+  .getElementById("btn-salvar-edicao-conta")
+  .addEventListener("click", salvarEdicaoConta);
+[
+  "editar-nome-conta",
+  "editar-dia-conta",
+  "editar-categoria-conta",
+].forEach((id) =>
+  document
+    .getElementById(id)
+    .addEventListener("input", atualizarEscopoEdicaoConta),
+);
+document
+  .getElementById("btn-pagar-conta")
+  .addEventListener("click", marcarContaPaga);
+document
+  .getElementById("btn-excluir-mes-conta")
+  .addEventListener("click", excluirOcorrenciaConta);
+document
+  .getElementById("btn-excluir-serie-conta")
+  .addEventListener("click", excluirSerieConta);
 document.getElementById("btn-limpar").addEventListener("click", () => {
   if (confirm("Limpar todas?")) {
     transacoes = [];
@@ -1837,7 +2402,7 @@ function mostrarArea(nome, persistir = true) {
   if (persistir) localStorage.setItem("area-financas", nomeValido);
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (nomeValido === "grafico") {
-    if (areaAtual !== areaNova) animarGraficosAoAbrir();
+    if (areaAtual !== areaNova) animarGraficos();
     setTimeout(atualizarGraficoPizza, 50);
   }
   if (nomeValido === "menu" && areaAtual !== areaNova)
@@ -1863,7 +2428,7 @@ function animarProgressoMetaAoAbrir() {
   );
 }
 
-function animarGraficosAoAbrir() {
+function animarGraficos() {
   const areaGrafico = document.getElementById("area-grafico");
   clearTimeout(temporizadorAnimacaoGrafico);
   areaGrafico.classList.remove("animando-graficos");
@@ -1876,6 +2441,11 @@ function animarGraficosAoAbrir() {
     () => areaGrafico.classList.remove("animando-graficos"),
     1000,
   );
+}
+
+function animarGraficosSeVisivel() {
+  if (!document.getElementById("area-grafico").hidden)
+    animarGraficos();
 }
 
 const brilhoVerde = document.querySelector(".brilho-verde");

@@ -597,6 +597,187 @@ header {
   padding: 18px;
 }
 
+.cabecalho-contas-mes,
+.cabecalho-detalhe-conta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cabecalho-contas-mes h2,
+.cabecalho-detalhe-conta h3 {
+  margin: 0;
+}
+
+#btn-nova-conta {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.resumo-contas-mes,
+.mensagem-form-conta,
+.erro-form-conta {
+  margin: 9px 0;
+  color: var(--suave);
+  font-size: 12px;
+}
+
+.erro-form-conta {
+  color: var(--vermelho);
+}
+
+.form-conta-mes {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borda);
+}
+
+.form-conta-mes label,
+.edicao-detalhe-conta label,
+.campo-forma-pagamento-conta {
+  display: block;
+  margin: 2px 0 5px;
+  color: var(--suave);
+  font-size: 12px;
+}
+
+.campo-forma-pagamento-conta select {
+  margin-top: 5px;
+}
+
+.form-conta-mes .linha,
+.edicao-detalhe-conta .linha {
+  margin-bottom: 2px;
+}
+
+.form-conta-mes .botoes,
+.edicao-detalhe-conta .botoes {
+  margin-top: 2px;
+}
+
+.detalhe-conta-mes {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid var(--borda);
+  border-radius: 18px;
+  background: var(--card-2);
+}
+
+.cabecalho-detalhe-conta button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.dados-detalhe-conta {
+  display: grid;
+  gap: 5px;
+}
+
+.dados-detalhe-conta p {
+  margin: 0;
+  color: var(--suave);
+  font-size: 13px;
+}
+
+.opcao-conta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0 !important;
+  color: var(--texto) !important;
+  font-size: 12px !important;
+}
+
+.opcao-conta input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  accent-color: var(--verde);
+}
+
+.acoes-detalhe-conta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.acoes-detalhe-conta button {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.conta-fixa-resumo {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+
+.conta-fixa-resumo:hover {
+  border-color: transparent;
+  background: transparent;
+  transform: none;
+}
+
+.conta-fixa-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.conta-fixa-topo strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.conta-fixa-info,
+.conta-fixa-recorrencia {
+  color: var(--suave);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.conta-fixa-status {
+  flex: 0 0 auto;
+  color: var(--suave);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.conta-fixa-status.paga {
+  color: var(--verde);
+}
+
+.conta-fixa-status.pendente {
+  color: #d4b875;
+}
+
+body.light .conta-fixa-status.pendente {
+  color: #8a6d2f;
+}
+
+.conta-fixa-item.conta-paga .conta-fixa-topo strong {
+  color: var(--suave);
+}
+
 .atalhos-gastos {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1292,8 +1473,8 @@ select:focus {
 
 @keyframes entrada-pizza {
   from {
-    opacity: 0.55;
-    transform: scale(0.88);
+    opacity: 0.45;
+    transform: scale(0);
   }
   to {
     opacity: 1;
@@ -1462,14 +1643,12 @@ select:focus {
   padding: 12px 0;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
 }
-.info-transacao,
-.conta-fixa-detalhes {
+.info-transacao {
   display: flex;
   min-width: 0;
   flex-direction: column;
 }
-.descricao-lancamento,
-.conta-fixa-detalhes strong {
+.descricao-lancamento {
   overflow-wrap: anywhere;
   font-size: 14px;
 }
@@ -1478,9 +1657,6 @@ select:focus {
   font-weight: 600;
 }
 
-.conta-fixa-detalhes strong {
-  font-weight: 400;
-}
 .categoria {
   width: fit-content;
   margin-top: 3px;
@@ -1516,7 +1692,6 @@ select:focus {
   gap: 5px;
 }
 .acoes-lancamento button,
-.btn-remover-conta,
 .btn-editar,
 .btn-excluir {
   width: 38px;
@@ -1525,21 +1700,8 @@ select:focus {
 }
 
 .conta-fixa-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 11px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--borda);
-}
-.conta-fixa-detalhes span {
-  color: var(--suave);
-  font-size: 12px;
-  font-weight: 400;
-}
-.conta-fixa-botoes {
-  display: flex;
-  gap: 6px;
 }
 
 .item-menu {
@@ -1692,7 +1854,8 @@ body.light .categoria,
 body.light .titulo-pagina span,
 body.light .tag,
 body.light .titulo-dia-extrato,
-body.light .conta-fixa-detalhes span,
+body.light .conta-fixa-info,
+body.light .conta-fixa-recorrencia,
 body.light #meta-texto,
 body.light #resultado-filtro,
 body.light #sem-grafico,
@@ -1892,7 +2055,6 @@ body.light .titulo-card h2,
 body.light .card h2,
 body.light .card h3,
 body.light .descricao-lancamento,
-body.light .conta-fixa-detalhes strong,
 body.light .lancamento-extrato,
 body.light #ranking li,
 body.light .item-historico-mes strong {

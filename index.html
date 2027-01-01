@@ -596,47 +596,173 @@
           </section>
 
           <div class="card contas-fixas" id="contas-mes">
-            <h2>Contas do mês</h2>
-            <p id="sem-contas-fixas">
-              Cadastre uma conta para acompanhar os pagamentos.
-            </p>
+            <div class="cabecalho-contas-mes">
+              <h2>Contas do mês</h2>
+              <button id="btn-nova-conta" type="button" class="botao-destaque">
+                + Nova conta
+              </button>
+            </div>
+            <p id="resumo-contas-mes" class="resumo-contas-mes"></p>
+            <p id="sem-contas-fixas">Nenhuma conta neste mês.</p>
             <ul id="lista-contas-fixas"></ul>
-            <div class="linha">
-              <input
-                type="text"
-                id="descricao-conta-fixa"
-                placeholder="Nome - Ex: Internet"
-              />
-              <input
-                type="number"
-                id="valor-conta-fixa"
-                min="0.01"
-                step="0.01"
-                placeholder="Valor - Ex: 80"
-              />
-            </div>
-            <div class="linha">
-              <input
-                type="number"
-                id="dia-conta-fixa"
-                min="1"
-                max="31"
-                step="1"
-                placeholder="Dia do vencimento - Ex: 10"
-              />
-              <select id="categoria-conta-fixa" aria-label="Categoria da conta">
-                <option value="Contas da casa">Contas da casa</option>
-                <option value="Assinaturas">Assinaturas</option>
-                <option value="Outros">Outros</option>
+            <section id="detalhe-conta-mes" class="detalhe-conta-mes" hidden>
+              <div class="cabecalho-detalhe-conta">
+                <h3 id="detalhe-conta-nome"></h3>
+                <button id="btn-fechar-detalhe-conta" type="button">
+                  Fechar
+                </button>
+              </div>
+              <div id="dados-detalhe-conta" class="dados-detalhe-conta">
+                <p id="detalhe-conta-valor"></p>
+                <p id="detalhe-conta-categoria"></p>
+                <p id="detalhe-conta-vencimento"></p>
+                <p id="detalhe-conta-status"></p>
+                <p id="detalhe-conta-tipo"></p>
+                <p id="detalhe-conta-parcela"></p>
+                <p id="detalhe-conta-paga-em" hidden></p>
+                <label id="opcao-lancar-saida" class="opcao-conta">
+                  <input id="lancar-saida-conta" type="checkbox" checked />
+                  Lançar também como saída no Extrato
+                </label>
+                <label id="campo-forma-pagamento-conta" class="campo-forma-pagamento-conta">
+                  Forma de pagamento
+                  <select id="forma-pagamento-conta" aria-label="Forma de pagamento">
+                    <option value="Pix">Pix</option>
+                    <option value="Dinheiro">Dinheiro</option>
+                    <option value="Cartão">Cartão</option>
+                  </select>
+                </label>
+                <label id="opcao-remover-saida" class="opcao-conta" hidden>
+                  <input id="remover-saida-conta" type="checkbox" checked />
+                  Remover a saída ligada ao desmarcar
+                </label>
+              </div>
+              <div id="edicao-detalhe-conta" class="edicao-detalhe-conta" hidden>
+                <label for="editar-nome-conta">Nome</label>
+                <input id="editar-nome-conta" type="text" />
+                <label for="editar-valor-conta">Valor desta parcela</label>
+                <input
+                  id="editar-valor-conta"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                />
+                <div class="linha">
+                  <div>
+                    <label for="editar-dia-conta">Dia de vencimento</label>
+                    <input
+                      id="editar-dia-conta"
+                      type="number"
+                      min="1"
+                      max="31"
+                      step="1"
+                    />
+                  </div>
+                  <div>
+                    <label for="editar-categoria-conta">Categoria</label>
+                    <select id="editar-categoria-conta">
+                      <option value="Contas da casa">Contas da casa</option>
+                      <option value="Assinaturas">Assinaturas</option>
+                      <option value="Outros">Outros</option>
+                    </select>
+                  </div>
+                </div>
+                <label id="escopo-edicao-conta-label" for="escopo-edicao-conta" hidden>
+                  Aplicar nome, categoria e vencimento
+                </label>
+                <select id="escopo-edicao-conta" hidden>
+                  <option value="mes">Só neste mês</option>
+                  <option value="serie">Em toda a série</option>
+                </select>
+                <div class="botoes">
+                  <button id="btn-cancelar-edicao-conta" type="button">
+                    Cancelar
+                  </button>
+                  <button id="btn-salvar-edicao-conta" type="button" class="botao-destaque">
+                    Salvar
+                  </button>
+                </div>
+              </div>
+              <div class="acoes-detalhe-conta">
+                <button id="btn-editar-conta" type="button">Editar</button>
+                <button id="btn-pagar-conta" type="button"></button>
+                <button id="btn-excluir-mes-conta" type="button">
+                  Excluir só este mês
+                </button>
+                <button id="btn-excluir-serie-conta" type="button" hidden>
+                  Excluir série toda
+                </button>
+              </div>
+            </section>
+            <p id="mensagem-form-conta" class="mensagem-form-conta" role="status" hidden></p>
+            <section id="form-conta-mes" class="form-conta-mes" hidden>
+              <div class="linha">
+                <input
+                  type="text"
+                  id="descricao-conta-fixa"
+                  aria-label="Nome da conta"
+                  placeholder="Nome da conta"
+                />
+                <input
+                  type="number"
+                  id="valor-conta-fixa"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="Valor"
+                  aria-label="Valor da conta ou parcela"
+                />
+              </div>
+              <div class="linha">
+                <input
+                  type="number"
+                  id="dia-conta-fixa"
+                  min="1"
+                  max="31"
+                  step="1"
+                  placeholder="Dia do vencimento"
+                  aria-label="Dia do vencimento"
+                />
+                <select id="categoria-conta-fixa" aria-label="Categoria da conta">
+                  <option value="Contas da casa">Contas da casa</option>
+                  <option value="Assinaturas">Assinaturas</option>
+                  <option value="Outros">Outros</option>
+                </select>
+              </div>
+              <label for="tipo-conta-fixa">Tipo da conta</label>
+              <select id="tipo-conta-fixa">
+                <option value="unica">Única — só neste mês</option>
+                <option value="parcelada">Parcelada</option>
+                <option value="fixa">Fixa</option>
               </select>
-            </div>
-            <button
-              id="btn-adicionar-conta-fixa"
-              type="button"
-              class="botao-destaque"
-            >
-              Cadastrar conta
-            </button>
+              <div id="opcoes-duracao-fixa" hidden>
+                <label for="duracao-fixa">Duração</label>
+                <select id="duracao-fixa">
+                  <option value="sem-fim">Sem fim</option>
+                  <option value="prazo">Por um prazo</option>
+                </select>
+              </div>
+              <div id="quantidade-parcelas" hidden>
+                <label id="rotulo-quantidade-conta" for="quantidade-conta"></label>
+                <input
+                  id="quantidade-conta"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputmode="numeric"
+                />
+              </div>
+              <p id="erro-form-conta" class="erro-form-conta" role="alert" hidden></p>
+              <div class="botoes">
+                <button id="btn-cancelar-conta" type="button">Cancelar</button>
+                <button
+                  id="btn-adicionar-conta-fixa"
+                  type="button"
+                  class="botao-destaque"
+                >
+                  Cadastrar conta
+                </button>
+              </div>
+            </section>
           </div>
 
           <button id="btn-som" type="button" class="item-menu">
